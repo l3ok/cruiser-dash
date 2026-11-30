@@ -26,7 +26,7 @@ class DashService : Service() {
         })
         if (Build.VERSION.SDK_INT >= 26) {
             val nm = getSystemService(NotificationManager::class.java)
-            nm.createNotificationChannel(NotificationChannel(CHANNEL, "LC79 Dash running", NotificationManager.IMPORTANCE_LOW))
+            nm.createNotificationChannel(NotificationChannel(CHANNEL, "Cruiser Dash running", NotificationManager.IMPORTANCE_LOW))
         }
     }
 
@@ -39,7 +39,7 @@ class DashService : Service() {
     private fun notification(): Notification {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT)
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else @Suppress("DEPRECATION") Notification.Builder(this)
-        return b.setContentTitle("LC79 Dash")
+        return b.setContentTitle("Cruiser Dash")
             .setContentText("Reading the car, the battery and Wi-Fi in the background")
             .setSmallIcon(android.R.drawable.ic_menu_compass)
             .setContentIntent(open)

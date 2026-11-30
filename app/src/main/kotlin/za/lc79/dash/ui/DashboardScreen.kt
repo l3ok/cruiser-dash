@@ -168,24 +168,28 @@ private fun TopStrip(s: DashboardState, bt: BtStatus, trip: TripStatus, wifi: Wi
         Inline("RPM", e?.rpm?.toString() ?: NA, "")
         Spacer(Modifier.width(scaledDp(26f)))
         Inline("GEAR", e?.gear?.toString() ?: if ((e?.speedKmh ?: 99) < 3) "N" else NA, "")
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            val recText = if (trip.on) "● REC ${trip.elapsedMs / 60_000}:${"%02d".format(trip.elapsedMs / 1000 % 60)} · ${trip.rows}" else "REC"
-            Box(Modifier.clickable { onOpenSettings() }.padding(horizontal = scaledDp(6f), vertical = scaledDp(8f))) { Pill("SET", C.Dim) }
-            Spacer(Modifier.width(scaledDp(4f)))
-            // Generous touch target: this is tapped on the move.
-            Box(Modifier.clickable { onToggleTrip() }.padding(horizontal = scaledDp(6f), vertical = scaledDp(8f))) {
-                Pill(recText, if (trip.on) C.Danger else C.Dim)
+        // Status dots on top, SET and REC underneath (less clutter, still big touch targets).
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.Center) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (simLabel != null) { Pill(simLabel, C.Warn); Spacer(Modifier.width(scaledDp(12f))) }
+                if (s.engineLink == LinkState.ENGINE_OFF) { Pill("ENGINE OFF", C.Dim); Spacer(Modifier.width(scaledDp(12f))) }
+                Dot("BT", if (bt.state == BtState.ON) C.Ok else C.Track)
+                Spacer(Modifier.width(scaledDp(12f)))
+                Dot("OBD", linkColor(s.engineLink), Modifier.clickable { onOpenLog() })
+                Spacer(Modifier.width(scaledDp(12f)))
+                Dot("VICTRON", linkColor(s.batteryLink), Modifier.clickable { onOpenLog() })
+                Spacer(Modifier.width(scaledDp(12f)))
+                Dot("WIFI", phaseColor(wifi.phase), Modifier.clickable { onOpenWifi() })
             }
-            Spacer(Modifier.width(scaledDp(8f)))
-            if (simLabel != null) { Pill(simLabel, C.Warn); Spacer(Modifier.width(scaledDp(12f))) }
-            if (s.engineLink == LinkState.ENGINE_OFF) { Pill("ENGINE OFF", C.Dim); Spacer(Modifier.width(scaledDp(12f))) }
-            Dot("BT", if (bt.state == BtState.ON) C.Ok else C.Track)
-            Spacer(Modifier.width(scaledDp(12f)))
-            Dot("OBD", linkColor(s.engineLink), Modifier.clickable { onOpenLog() })
-            Spacer(Modifier.width(scaledDp(12f)))
-            Dot("VICTRON", linkColor(s.batteryLink), Modifier.clickable { onOpenLog() })
-            Spacer(Modifier.width(scaledDp(12f)))
-            Dot("WIFI", phaseColor(wifi.phase), Modifier.clickable { onOpenWifi() })
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val recText = if (trip.on) "● REC ${trip.elapsedMs / 60_000}:${"%02d".format(trip.elapsedMs / 1000 % 60)} · ${trip.rows}" else "REC"
+                Box(Modifier.clickable { onOpenSettings() }.padding(horizontal = scaledDp(6f), vertical = scaledDp(3f))) { Pill("SET", C.Dim) }
+                Spacer(Modifier.width(scaledDp(4f)))
+                // Generous touch target: this is tapped on the move.
+                Box(Modifier.clickable { onToggleTrip() }.padding(horizontal = scaledDp(6f), vertical = scaledDp(3f))) {
+                    Pill(recText, if (trip.on) C.Danger else C.Dim)
+                }
+            }
         }
     }
 }
