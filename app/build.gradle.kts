@@ -1,14 +1,7 @@
-import java.util.Properties
-
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
-}
-
-val victron = Properties().apply {
-    val f = rootProject.file("victron.properties")
-    if (f.exists()) f.inputStream().use { load(it) }
 }
 
 android {
@@ -24,8 +17,6 @@ android {
         targetSdk = 28
         versionCode = 1
         versionName = "0.2"
-        buildConfigField("String", "VICTRON_MAC", "\"${victron.getProperty("mac", "")}\"")
-        buildConfigField("String", "VICTRON_KEY", "\"${victron.getProperty("key", "")}\"")
     }
 
     buildTypes {

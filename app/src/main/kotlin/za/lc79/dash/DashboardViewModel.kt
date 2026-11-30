@@ -32,6 +32,8 @@ class DashboardViewModel(private val app: Application) : AndroidViewModel(app) {
     fun rebindNav() = graph.rebindNavListener()
     val places get() = graph.planner.ui
     val auth get() = graph.auth
+    val victronConfig get() = graph.victronConfig.config
+    fun saveVictron(mac: String, key: String): String? = graph.victronConfig.save(mac, key)
     fun syncPlaces() { graph.scope.launch { runCatching { graph.planner.sync() } } }
     fun exportNav(): String? {
         val name = "lc79-nav-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".txt"

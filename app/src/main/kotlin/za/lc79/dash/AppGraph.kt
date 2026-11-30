@@ -54,8 +54,9 @@ class AppGraph(private val app: DashApp) {
     val gearCapture = GearCapture(gearTable)
     val guard = BluetoothGuard(app)
     val obd = ObdSource(app, guard.status, gearTable, gearCapture)
+    val victronConfig = za.lc79.dash.settings.VictronConfigStore(kv("secrets"))
     private val victron = VictronBleSource(
-        app, guard.status, BuildConfig.VICTRON_MAC, BuildConfig.VICTRON_KEY,
+        app, guard.status, { victronConfig.config.value.mac }, { victronConfig.config.value.key },
         obdLive = { obd.link.value == LinkState.LIVE },
         diag = { obd.log.setVictron(it) },
     )

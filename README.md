@@ -17,15 +17,37 @@ On-device Android dashboard for a 2023 Land Cruiser 79 V8 (1VD-FTV, 5-speed manu
 - **Background service** that starts at boot, reconnects Bluetooth / OBD / Victron / Wi-Fi and records data for graphs and averages.
 - Day / night theme, on-device gear and fuel calibration, Wi-Fi hotspot auto-connect and debug log.
 
+## Requirements
+- An Android head unit or tablet, Android 7+ (built and tested on a UNISOC UIS8581A unit, Android 10 base, 1024x600). It must have Bluetooth, and ideally GPS and Wi-Fi.
+- An **ELM327 Bluetooth (classic SPP) OBD-II dongle** in the car. Pair it with the radio first.
+- Optional: a **Victron SmartShunt / BMV** with Bluetooth, for the 2nd battery card. Instant Readout must be on, and you need its MAC address and encryption key.
+- Optional: **Google Maps** installed and signed in on the radio itself (not Android Auto or CarPlay from a phone), for the turn-by-turn strip and "start navigation".
+- Optional: **a Google account on the radio** with **Google Drive** and the folders `cruiser/favs` and `cruiser/trips`, for favourites and trips.
+- Optional: a phone hotspot (the app can auto-connect to it) for Maps and Drive syncing in the car.
+
+## Setup guide
+1. **Install.** Sideload the APK (USB stick or a download on the radio) and open the app once. Allow the Bluetooth / location permission when asked. Then open the radio's Settings and allow *Display over other apps* for the app if you want it to pop up at boot or when you arrive.
+2. **OBD dongle.** Pair the dongle (usually named `OBDII`, PIN 1234 or 0000) in the radio's Bluetooth settings. The app connects to it automatically once Bluetooth is up and the ignition is on.
+3. **2nd battery (Victron).** In VictronConnect open the shunt > Settings > Product info > *Instant readout details*, and note the **MAC address** and **encryption key**. In the app tap the logo (or **SET**) and fill in the *2nd battery* card, then **SAVE**. They are kept only on the device, never in the app file or this repository. A wrong key shows "SHUNT KEY MISMATCH" on the dashboard.
+4. **Wi-Fi hotspot (optional).** Tap the WIFI dot, then **PICK** your phone's hotspot and enter its password. On an iPhone, open *Settings > Personal Hotspot* once so the radio can see it.
+5. **Google Maps strip (optional).** Install Google Maps on the radio. On the navigation strip tap **ALLOW** and switch on *Notification access* for "LC79 Dash navigation". Start a route in Maps; the arrow, distance and ETA appear on the dashboard. The navigation log screen shows whether the listener is connected.
+6. **Favourites and trips from Google Drive (optional).**
+   1. In Google Drive create the folders `cruiser/favs` and `cruiser/trips`. Each file is a text, CSV or Google Sheet with one place per line: `Name, latitude, longitude` (for example `Home, -26.1234, 28.0567`).
+   2. Everything in `cruiser/favs` is merged into one favourites list. In `cruiser/trips` **each file is one trip**: the file name is the trip name and the lines are its stops, in order.
+   3. In the app open Settings > *Google Drive*, tap **SIGN IN**, allow account access, then Google's read-only Drive screen. Change the folder paths here if you use other names, then **SAVE & SYNC**.
+   4. Open the navigation screen (tap the strip). **GO** starts Google Maps navigation. Pick a trip in the drop-down, then **NEXT STOP**. On arrival a pop-up offers **ROUTE TO NEXT**.
+   - *If SIGN IN fails:* Google may refuse Drive access to an app it does not know. Create a free Google Cloud project, enable the Drive API, create an OAuth client of type **Android** with package `za.lc79.dash` and the SHA-1 of the key you signed the APK with (`keytool -list -v -keystore ~/.android/debug.keystore -storepass android`), and add your Google account as a test user.
+7. **Calibrate.** Gear calibration (Settings > GEAR CALIBRATION) and fuel calibration (Settings > FUEL CALIBRATION: fill the tank, START, drive, refill, FINISH with the litres) are done on the device.
+
 ## Build
 Needs JDK 17 and the Android SDK 34 (set `sdk.dir` in `local.properties`).
 
     ./gradlew testDebugUnitTest assembleRelease
 
-The release build is minified and debug-signed (sideloaded on the radio). Tests include Robolectric screenshots; set `SHOT_DIR` to write PNGs.
+The release build is minified and debug-signed (sideloaded on the radio). **Keep the same signing key between builds**, or Android will refuse to update the installed app and you would have to uninstall it (losing its saved settings). Tests include Robolectric screenshots; set `SHOT_DIR` to write PNGs.
 
 ## Secrets
-The Victron MAC address and encryption key are not in the repository. Copy `victron.properties.example` to `victron.properties` (git-ignored) and fill it in; they are baked into `BuildConfig` at build time. Without it the app builds but cannot decode the shunt.
+There are none in the repository or in the APK. The Victron MAC and key, the Wi-Fi password and the Google sign-in are all entered on the device and stay in its private app storage.
 
 ## Layout
 `app/src/main/kotlin/za/lc79/dash`: `data/` (OBD, Victron, fuel, trips, recorder), `nav/` (Maps listener, Drive sync, planner), `settings/`, `wifi/`, `ui/` (Compose screens). `AppGraph` owns every long-running source; `DashService` keeps it alive.

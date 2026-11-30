@@ -67,6 +67,7 @@ class MainActivity : ComponentActivity() {
             val navInfo = vm.nav.info.collectAsStateWithLifecycle().value
             val navListening = vm.nav.listener.collectAsStateWithLifecycle().value
             val places = vm.places.collectAsStateWithLifecycle().value
+            val victron = vm.victronConfig.collectAsStateWithLifecycle().value
             val authUi = vm.auth.ui.collectAsStateWithLifecycle().value
             val cap = vm.gearCapture.collectAsStateWithLifecycle().value
             // Theme, text size and brightness follow the settings and the sun.
@@ -106,7 +107,7 @@ class MainActivity : ComponentActivity() {
                     onCapture = vm::startGearCapture, onCancel = vm::cancelGearCapture,
                     onCount = vm::setGearCount, onReset = vm::resetGears,
                 ),
-                places = places, placesActions = pa, auth = authUi,
+                places = places, placesActions = pa, auth = authUi, victron = victron, onSaveVictron = vm::saveVictron,
                 driveActions = DriveActions(
                     onSave = { f, t -> vm.planner.setFolders(f, t); vm.syncPlaces() }, onSignIn = ::signInDrive,
                     onCycle = { vm.auth.cycle() }, onSync = vm::syncPlaces,

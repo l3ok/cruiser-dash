@@ -56,6 +56,8 @@ private fun Stepper(label: String, value: Int, onChange: (Int) -> kotlin.Unit) {
 fun SettingsScreen(
     s: AppSettings, night: Boolean, canWriteSettings: Boolean, a: SettingsActions,
     onFuelCal: () -> kotlin.Unit, onGearCal: () -> kotlin.Unit, onWifi: () -> kotlin.Unit,
+    victron: za.lc79.dash.settings.VictronConfig = za.lc79.dash.settings.VictronConfig(), victronLink: za.lc79.dash.data.LinkState = za.lc79.dash.data.LinkState.OFF,
+    onSaveVictron: (String, String) -> String? = { _, _ -> null },
     places: za.lc79.dash.nav.PlacesUi = za.lc79.dash.nav.PlacesUi(), auth: za.lc79.dash.nav.AuthUi = za.lc79.dash.nav.AuthUi(), drive: DriveActions = DriveActions(),
     onClose: () -> kotlin.Unit,
 ) {
@@ -104,6 +106,7 @@ fun SettingsScreen(
                         }
                     }
                 }
+                VictronCard(victron, victronLink, onSaveVictron)
                 DriveCard(places, auth, drive)
                 Card(Modifier.fillMaxWidth()) {
                     Column(verticalArrangement = Arrangement.spacedBy(scaledDp(8f))) {

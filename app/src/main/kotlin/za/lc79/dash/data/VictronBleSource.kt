@@ -27,12 +27,21 @@ import kotlinx.coroutines.flow.asStateFlow
 class VictronBleSource(
     private val app: Context,
     private val bt: StateFlow<BtStatus>,
-    private val mac: String,
-    keyHex: String,
+    private val macProvider: () -> String,
+    private val keyProvider: () -> String,
     private val obdLive: () -> Boolean = { false },
     private val diag: (String) -> Unit = {},
 ) {
-    private val key = VictronDecoder.parseKey(keyHex)
+    // MAC and key are typed in Settings and can change while running.
+    private val mac get() = macProvider()
+    private var keyFor = ""
+    private var keyCached: ByteArray? = null
+    private val key: ByteArray? get() {
+        val h = keyProvider()
+        if (h != keyFor) { keyFor = h; keyCached = VictronDecoder.parseKey(h) }
+        return keyCached
+    }
+    private var cfgSig = ""
     private val _battery = MutableStateFlow<BatteryState?>(null)
     val battery: StateFlow<BatteryState?> = _battery.asStateFlow()
     private val _link = MutableStateFlow(LinkState.OFF)
@@ -145,6 +154,12 @@ class VictronBleSource(
 
     private fun tick() {
         val now = SystemClock.elapsedRealtime()
+        val sig = mac + "|" + keyProvider()
+        if (sig != cfgSig) {      // settings changed: forget the old shunt's data and start counting afresh
+            cfgSig = sig; lastOk = 0L; lastBadKey = 0L; _battery.value = null
+            nOk = 0; nWrongKey = 0; nInsane = 0; nOtherType = 0; nMalformed = 0; lastHex = ""; lastMalformed = ""
+            stopScan()
+        }
         if (key == null || mac.isBlank()) { _link.value = LinkState.OFF; startErr = "no MAC/key configured"; report(now); return }
         if (bt.value.state != BtState.ON) { stopScan(); _battery.value = null; _link.value = LinkState.OFF; report(now); return }
         if (!hasScanPermission()) { stopScan(); _link.value = LinkState.NO_PERMISSION; report(now); return }
