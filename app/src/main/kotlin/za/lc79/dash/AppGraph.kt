@@ -1,0 +1,247 @@
+package za.lc79.dash
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.SharedPreferences
+import android.content.pm.PackageManager
+import android.location.LocationManager
+import android.provider.Settings
+import java.io.File
+import kotlin.math.abs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import za.lc79.dash.data.BluetoothGuard
+import za.lc79.dash.data.DashboardState
+import za.lc79.dash.data.DataRecorder
+import za.lc79.dash.data.LinkState
+import za.lc79.dash.data.ObdSource
+import za.lc79.dash.data.VictronBleSource
+import za.lc79.dash.settings.AppSettings
+import za.lc79.dash.settings.DayNightDecider
+import za.lc79.dash.settings.GearCapture
+import za.lc79.dash.settings.GearTable
+import za.lc79.dash.settings.SettingsStore
+import za.lc79.dash.settings.Sun
+import za.lc79.dash.ui.History
+import za.lc79.dash.wifi.KeyValues
+import za.lc79.dash.wifi.WifiConfigStore
+import za.lc79.dash.wifi.WifiSupervisor
+
+internal class PrefsKv(private val sp: SharedPreferences) : KeyValues {
+    override fun get(key: String): String? = sp.getString(key, null)
+    override fun put(key: String, value: String) { sp.edit().putString(key, value).apply() }
+}
+
+/**
+ * Process-wide holder of every long-running source, started by [DashService] at boot, so Bluetooth, the OBD dongle,
+ * the Victron shunt and Wi-Fi are connected, and the graphs and recorder are filling, whether or not the screen shows.
+ */
+class AppGraph(private val app: DashApp) {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private fun kv(name: String) = PrefsKv(app.getSharedPreferences(name, Context.MODE_PRIVATE))
+
+    val settings = SettingsStore(kv("settings"))
+    val gearTable = GearTable(kv("gears"))
+    val gearCapture = GearCapture(gearTable)
+    val guard = BluetoothGuard(app)
+    val obd = ObdSource(app, guard.status, gearTable, gearCapture)
+    private val victron = VictronBleSource(
+        app, guard.status, BuildConfig.VICTRON_MAC, BuildConfig.VICTRON_KEY,
+        obdLive = { obd.link.value == LinkState.LIVE },
+        diag = { obd.log.setVictron(it) },
+    )
+    val wifi = WifiSupervisor(app, WifiConfigStore(kv("wifi")))
+    val nav = za.lc79.dash.nav.NavHolder()
+    val auth = za.lc79.dash.nav.DriveAuth(app, kv("drive"), nav.log)
+    val planner = za.lc79.dash.nav.NavPlanner(
+        kv("places"), nav.log, nav.info, za.lc79.dash.nav.GoogleDrive(auth, nav.log), locate = { lastFix() },
+        launch = { launchMapsNavigation(it) }, toFront = { bringToFront() },
+    )
+
+    val state: StateFlow<DashboardState> =
+        combine(obd.engine, obd.link, victron.battery, victron.link) { e, el, b, bl ->
+            DashboardState(engine = e, battery = b, engineLink = el, batteryLink = bl)
+        }.stateIn(scope, SharingStarted.Eagerly, DashboardState())
+
+    /** Graph history lives here (not in the screen), so it keeps filling while the dashboard is not showing. */
+    val history = History()
+    val recorder = DataRecorder(File(app.getExternalFilesDir(null) ?: app.filesDir, "rec"))
+
+    private val _night = MutableStateFlow(false)
+    val night: StateFlow<Boolean> = _night.asStateFlow()
+    private val decider = DayNightDecider()
+    private var lastSysBrightness = -1
+    private var started = false
+    private var autoTripStarted = false
+
+    @Synchronized
+    fun start() {
+        if (started) return
+        started = true
+        // Refill the graphs from the last few minutes on disk (a restart should not leave a hole).
+        try { history.restore(recorder.recent(System.currentTimeMillis() - 150_000)) } catch (_: Exception) {}
+        evalDayNight()
+        scope.launch { guard.run() }
+        scope.launch { victron.run() }
+        scope.launch { obd.run() }
+        wifi.start(scope)
+        scope.launch { historyAndRecorderLoop() }
+        scope.launch { dayNightLoop() }
+        scope.launch { autoTripLoop() }
+        scope.launch { placesLoop() }
+    }
+
+    /** The radio woke up / the screen came on / power was connected: skip back-off everywhere and reconnect now. */
+    fun nudge(reason: String) {
+        wifi.log.add("wake event: $reason")
+        guard.refresh()
+        obd.kick()
+        wifi.connectNow("wake")
+        wifi.scanNow(quiet = true)
+    }
+
+    // ------------------------------------------------------------------------------------ history + recorder
+    private suspend fun historyAndRecorderLoop() {
+        var tick = 0
+        while (true) {
+            val s = state.value
+            history.push(s.engine, s.battery)
+            if (tick++ % 2 == 0) recorder.append(s.engine, s.battery)
+            delay(500)
+        }
+    }
+
+    // ------------------------------------------------------------------------------------ navigation places
+    /** "Notification access granted" does not mean Android has bound the listener (it often does not after a reboot): ask it to. */
+    fun rebindNavListener() {
+        val granted = androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(app).contains(app.packageName)
+        if (granted && !nav.listener.value) {
+            nav.log.add("asking Android to rebind the notification listener")
+            try { android.service.notification.NotificationListenerService.requestRebind(android.content.ComponentName(app, za.lc79.dash.nav.NavListener::class.java)) }
+            catch (e: Exception) { nav.log.add("! rebind failed: ${e.message}") }
+        }
+    }
+
+    private suspend fun placesLoop() {
+        auth.refresh()
+        rebindNavListener()
+        delay(20_000)
+        var n = 0
+        while (true) {
+            if (n++ % 15 == 0) rebindNavListener()
+            if (planner.syncDue()) runCatching { planner.sync() }
+            planner.tick()
+            delay(2_000)
+        }
+    }
+
+    /** Newest position: live GPS/network updates while a destination is set, else the last known fix. */
+    @SuppressLint("MissingPermission")
+    private fun lastFix(): Pair<Double, Double>? {
+        if (app.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return null
+        val lm = app.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
+        if (planner.ui.value.dest != null && !listening) {
+            listening = true
+            val l = object : android.location.LocationListener {
+                override fun onLocationChanged(loc: android.location.Location) {}
+                override fun onStatusChanged(p: String?, s: Int, e: android.os.Bundle?) {}
+                override fun onProviderEnabled(p: String) {}
+                override fun onProviderDisabled(p: String) {}
+            }
+            listener = l
+            for (pv in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER))
+                runCatching { lm.requestLocationUpdates(pv, 3_000L, 0f, l, android.os.Looper.getMainLooper()) }
+        } else if (planner.ui.value.dest == null && listening) {
+            listening = false
+            listener?.let { runCatching { lm.removeUpdates(it) } }
+        }
+        val now = System.currentTimeMillis()
+        val loc = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)
+            .mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }.filter { now - it.time < 120_000 }.maxByOrNull { it.time } ?: return null
+        return loc.latitude to loc.longitude
+    }
+    private var listening = false
+    private var listener: android.location.LocationListener? = null
+
+    fun launchMapsNavigation(p: za.lc79.dash.nav.Place): Boolean = try {
+        val i = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("google.navigation:q=${p.lat},${p.lon}&mode=d"))
+            .setPackage("com.google.android.apps.maps").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        app.startActivity(i); true
+    } catch (e: Exception) { nav.log.add("! Google Maps could not be started: ${e.message}"); false }
+
+    /** Bring the dashboard in front of Google Maps (needs "Display over other apps", same as the boot pop-up). */
+    fun bringToFront() {
+        try {
+            app.startActivity(android.content.Intent(app, MainActivity::class.java).addFlags(
+                android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        } catch (e: Exception) { nav.log.add("! could not bring the dashboard to the front: ${e.message}") }
+    }
+
+    // ------------------------------------------------------------------------------------ auto trip recording
+    fun setTripManual(on: Boolean) { autoTripStarted = false; obd.setTrip(on) }
+
+    private suspend fun autoTripLoop() {
+        var offSince = 0L
+        obd.tripLogger.prune()
+        while (true) {
+            delay(2_000)
+            val s = state.value
+            val running = (s.engine?.rpm ?: 0) > 400
+            val on = obd.trip.value.on
+            if (settings.config.value.autoRecord) {
+                if (running) offSince = 0L else if (offSince == 0L) offSince = System.currentTimeMillis()
+                if (!on && running) { autoTripStarted = true; obd.setTrip(true) }
+                else if (on && autoTripStarted && !running && offSince != 0L && System.currentTimeMillis() - offSince > 120_000) {
+                    obd.setTrip(false); autoTripStarted = false; obd.tripLogger.prune()
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------------------------ day / night + brightness
+    /** Recomputes day/night now (also called when settings change) and applies system brightness if allowed. */
+    fun evalDayNight() {
+        val s = settings.config.value
+        val elev = Sun.elevationDeg(s.lat, s.lon, System.currentTimeMillis())
+        val n = decider.decide(s.themeMode, elev)
+        _night.value = n
+        applySystemBrightness(s.brightness(n))
+    }
+
+    private suspend fun dayNightLoop() {
+        while (true) {
+            updateLocation(settings.config.value)
+            evalDayNight()
+            delay(5_000)
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun updateLocation(s: AppSettings) {
+        if (app.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return
+        val lm = app.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return
+        val loc = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)
+            .mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time } ?: return
+        if (abs(loc.latitude - s.lat) > 0.2 || abs(loc.longitude - s.lon) > 0.2) settings.update(s.copy(lat = loc.latitude, lon = loc.longitude))
+    }
+
+    private fun applySystemBrightness(fraction: Float) {
+        if (!Settings.System.canWrite(app)) return
+        val v = (fraction * 255).toInt().coerceIn(1, 255)
+        if (v == lastSysBrightness) return
+        lastSysBrightness = v
+        runCatching {
+            Settings.System.putInt(app.contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
+            Settings.System.putInt(app.contentResolver, Settings.System.SCREEN_BRIGHTNESS, v)
+        }
+    }
+}

@@ -1,0 +1,94 @@
+package za.lc79.dash
+
+import android.app.Application
+import android.content.ContentValues
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import androidx.lifecycle.AndroidViewModel
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import za.lc79.dash.data.DashboardState
+import za.lc79.dash.data.FuelInfo
+import za.lc79.dash.data.TripStatus
+
+class DashboardViewModel(private val app: Application) : AndroidViewModel(app) {
+    private val graph get() = (app as DashApp).graph
+    init { graph.start() }
+
+    val guard get() = graph.guard
+    private val obd get() = graph.obd
+    val obdLog get() = obd.log
+    val fuelInfo: StateFlow<FuelInfo> get() = obd.fuel.info
+    val trip: StateFlow<TripStatus> get() = obd.trip
+    val state: StateFlow<DashboardState> get() = graph.state
+    val wifi get() = graph.wifi
+    val tripMeters get() = obd.meters.state
+    val nav get() = graph.nav
+    val planner get() = graph.planner
+    fun rebindNav() = graph.rebindNavListener()
+    val places get() = graph.planner.ui
+    val auth get() = graph.auth
+    fun syncPlaces() { graph.scope.launch { runCatching { graph.planner.sync() } } }
+    fun exportNav(): String? {
+        val name = "lc79-nav-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".txt"
+        return saveToDownloads(name, "text/plain", nav.log.exportText().toByteArray())
+    }
+    fun resetTrip(i: Int) = obd.meters.reset(i)
+    val settings get() = graph.settings
+    val night get() = graph.night
+    val history get() = graph.history
+    val gearRatios get() = graph.gearTable.ratios
+    val gearCapture get() = graph.gearCapture.state
+
+    fun editSettings(f: (za.lc79.dash.settings.AppSettings) -> za.lc79.dash.settings.AppSettings) { settings.edit(f); graph.evalDayNight() }
+    fun startGearCapture(g: Int) = graph.gearCapture.start(g, android.os.SystemClock.elapsedRealtime())
+    fun cancelGearCapture() = graph.gearCapture.cancel()
+    fun setGearCount(n: Int) = graph.gearTable.setCount(n)
+    fun resetGears() = graph.gearTable.reset()
+    fun startFuelCal() = obd.fuel.startCalibration()
+    fun cancelFuelCal() = obd.fuel.cancelCalibration()
+    fun finishFuelCal(l: Double): String = obd.fuel.finishCalibration(l)
+    fun nudgeFuel(f: Double) = obd.fuel.nudge(f)
+    fun resetFuelModel() = obd.fuel.resetModel()
+    fun resetFuelAverage(): String = obd.fuel.resetAverage()
+
+    fun sendRaw(cmd: String) = obd.sendRaw(cmd)
+    fun setTrip(on: Boolean) = graph.setTripManual(on)
+    fun fuelFull() = obd.fuel.setFull()
+    fun fuelLevel(l: Double) = obd.fuel.setLevel(l)
+
+    /** Copies the newest trip CSV to Downloads. Returns the file name, or null. */
+    fun exportTrip(): String? {
+        val f = obd.tripLogger.latestFile() ?: return null
+        return saveToDownloads(f.name, "text/csv", f.readBytes())
+    }
+
+    fun exportWifi(): String? {
+        val name = "lc79-wifi-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".txt"
+        return saveToDownloads(name, "text/plain", wifi.exportText().toByteArray())
+    }
+
+    /** Writes the OBD log to Downloads (no permission needed on Android 10+). Returns the file name. */
+    fun exportLog(): String? {
+        val name = "lc79-obd-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".txt"
+        return saveToDownloads(name, "text/plain", obd.log.exportText().toByteArray())
+    }
+
+    private fun saveToDownloads(name: String, mime: String, bytes: ByteArray): String? {
+        if (Build.VERSION.SDK_INT < 29) return null
+        return try {
+            val cv = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, name)
+                put(MediaStore.Downloads.MIME_TYPE, mime)
+                put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+            }
+            val uri = app.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv) ?: return null
+            app.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+            name
+        } catch (_: Exception) { null }
+    }
+}

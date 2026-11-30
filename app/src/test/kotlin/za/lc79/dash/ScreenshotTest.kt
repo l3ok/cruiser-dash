@@ -1,0 +1,305 @@
+package za.lc79.dash
+
+import androidx.compose.foundation.layout.fillMaxSize
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import java.io.File
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import za.lc79.dash.data.BtState
+import za.lc79.dash.data.BtStatus
+import za.lc79.dash.data.DashboardState
+import za.lc79.dash.data.LinkState
+import za.lc79.dash.data.SimulatedSource
+import za.lc79.dash.ui.DashboardScreen
+import za.lc79.dash.ui.History
+
+/** Renders the dashboard to PNGs in $SHOT_DIR. Skipped when SHOT_DIR is unset. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class ScreenshotTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+
+    private val hist = History()
+
+    private fun normal(): DashboardState {
+        val sim = SimulatedSource()
+        var s = sim.step(0.1)
+        hist.boost.clear(); hist.amps.clear(); hist.coolant.clear(); hist.l100.clear()
+        repeat(600) { i -> s = sim.step(0.1); if (i % 5 == 0) hist.push(s.engine, s.battery) }
+        return s.copy(engineLink = LinkState.LIVE, batteryLink = LinkState.LIVE)
+    }
+
+    private fun shot(name: String, w: Int, h: Int, s: DashboardState, bt: BtStatus = BtStatus(BtState.ON), trip: za.lc79.dash.data.TripStatus = za.lc79.dash.data.TripStatus()) {
+        val dir = System.getenv("SHOT_DIR") ?: return
+        rule.mainClock.autoAdvance = false
+        rule.setContent { DashboardScreen(s, bt, hist, trip = trip) }
+        rule.mainClock.advanceTimeBy(1500)
+        val v = rule.activity.window.decorView
+        v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+        v.layout(0, 0, w, h)
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        v.draw(Canvas(bmp))
+        File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun normal1024() = shot("normal-1024x600", 1024, 600, normal())
+
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi", sdk = [34])
+    fun normal1280() = shot("normal-1280x720", 1280, 720, normal())
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun stress1024() {
+        val n = normal()
+        shot(
+            "alert-1024x600", 1024, 600,
+            n.copy(
+                engine = n.engine!!.copy(coolantC = 110, boostKpa = 128, fuelLevelPct = 8, fuelLitres = 10f, rangeKm = 74),
+                battery = n.battery!!.copy(socPct = 17f, currentA = -14.2f, timeToGoMin = 75, voltage = 11.9f, consumedAh = -83f),
+            ),
+            BtStatus(BtState.OFF, 3),
+        )
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun engineOff1024() {
+        val n = normal()
+        shot("engine-off-1024x600", 1024, 600, n.copy(engine = null, engineLink = LinkState.ENGINE_OFF))
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun log1024() {
+        val dir = System.getenv("SHOT_DIR") ?: return
+        val log = za.lc79.dash.data.ObdLog()
+        log.setInfo("Adapter: ELM327 v1.5 | suffix: true | supported PIDs: 01 04 05 0B 0C 0D 0F 11 1C 1F 20 21 40")
+        listOf("> ATZ", "< ELM327 v1.5", "> ATSP6", "< OK", "> 0100", "< SEARCHING... 41 00 98 3A 80 13", "> 010C1", "< 41 0C 1A F8", "> 010B1", "< 41 0B 8C", "! PID 23 not answering, pausing it for 5 min").forEach(log::add)
+        log.addScan("HIT 21 05 -> 0A3B"); log.addScan("DIFF 21 05: 0A3B -> 1F40")
+        log.setScanStatus("Scan 21 done: 7 hits. Run it again at different rpm to get a DIFF.")
+        rule.mainClock.autoAdvance = false
+        rule.setContent { za.lc79.dash.ui.LogScreen(log, normal().engine, {}, { null }, {}) }
+        rule.mainClock.advanceTimeBy(500)
+        val v = rule.activity.window.decorView
+        v.measure(View.MeasureSpec.makeMeasureSpec(1024, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
+        v.layout(0, 0, 1024, 600)
+        val bmp = Bitmap.createBitmap(1024, 600, Bitmap.Config.ARGB_8888)
+        v.draw(Canvas(bmp))
+        File(dir, "log-1024x600.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun fuelLab1024() {
+        val dir = System.getenv("SHOT_DIR") ?: return
+        val n = normal()
+        val e = n.engine!!.copy(mafGps = 32.0f, pedalPct = 24)
+        val fuel = za.lc79.dash.data.FuelInfo(0.0138, 96.0, 7.4, 88.0, 130.0, 8.4, "Calibrated: pump 41.2 L vs estimated 36.0 L over 280 km (actual 14.7 L/100). Model scaled x1.14.")
+        rule.mainClock.autoAdvance = false
+        rule.setContent { za.lc79.dash.ui.FuelScreen(e, fuel, za.lc79.dash.data.TripStatus(true, 1423, 372_000, "trip-20261125-071502.csv"), za.lc79.dash.ui.FuelActions()) {} }
+        rule.mainClock.advanceTimeBy(500)
+        val v = rule.activity.window.decorView
+        v.measure(View.MeasureSpec.makeMeasureSpec(1024, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
+        v.layout(0, 0, 1024, 600)
+        val bmp = Bitmap.createBitmap(1024, 600, Bitmap.Config.ARGB_8888)
+        v.draw(Canvas(bmp))
+        File(dir, "fuel-lab-1024x600.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun recording1024() {
+        val n = normal()
+        shot("recording-1024x600", 1024, 600, n, trip = za.lc79.dash.data.TripStatus(true, 1423, 372_000, "trip.csv"))
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun wifi1024() {
+        val dir = System.getenv("SHOT_DIR") ?: return
+        val log = za.lc79.dash.wifi.EventLog(clock = { 1_700_000_000_000L })
+        listOf(
+            "Wi-Fi supervisor started: UNISOC TS18, Android 11 (API 30), app targetSdk 28",
+            "config: ssid='Bok iPhone' password=set auto-connect=true keep-awake=true probe=true",
+            "CONNECTED to 'Bok iPhone' bssid=8a:4b:aa:12:34:56 signal=-52 dBm 2437 MHz link=72 Mbps",
+            "signal -61 dBm",
+            "supplicant: DISCONNECTED",
+            "network LOST",
+            "DROP #1 after 14m22s connected. Last signal=-61 dBm 2437 MHz link=65 Mbps internet(validated=true probe=true)",
+            "scan: 14 networks, hotspot NOT visible",
+            "connect (auto): enableNetwork(7)=true reconnect()=true",
+            "scan: 15 networks, hotspot VISIBLE (-55 dBm 2437 MHz 8a:4b:aa:12:34:56)",
+            "supplicant: ASSOCIATED",
+            "CONNECTED to 'Bok iPhone' bssid=8a:4b:aa:12:34:56 signal=-54 dBm 2437 MHz link=72 Mbps (was down 47s)",
+        ).forEach(log::add)
+        val ui = za.lc79.dash.wifi.WifiUi(
+            phase = za.lc79.dash.wifi.WifiPhase.CONNECTED, ssid = "Bok iPhone", rssi = -54, freqMhz = 2437, linkMbps = 72,
+            ip = "172.20.10.4", internetOk = true, connectedSinceMs = android.os.SystemClock.elapsedRealtime() - 312_000, drops = 1,
+            lastCause = "hotspot is NOT advertising: the phone's hotspot went to sleep or was turned off (open Personal Hotspot on the phone)",
+        )
+        rule.mainClock.autoAdvance = false
+        val nearby = listOf(
+            za.lc79.dash.wifi.NearbyNet("Bok iPhone", -48, 2462), za.lc79.dash.wifi.NearbyNet("HomeNet", -60, 5200),
+            za.lc79.dash.wifi.NearbyNet("Workshop-2G", -72, 2437), za.lc79.dash.wifi.NearbyNet("Neighbour", -85, 2412),
+        )
+        rule.setContent { za.lc79.dash.ui.WifiScreen(ui, za.lc79.dash.wifi.WifiConfig("Bok iPhone", "secret123"), log, za.lc79.dash.ui.WifiActions(), nearby, pickerOpen = true) {} }
+        rule.mainClock.advanceTimeBy(500)
+        val v = rule.activity.window.decorView
+        v.measure(View.MeasureSpec.makeMeasureSpec(1024, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
+        v.layout(0, 0, 1024, 600)
+        val bmp = Bitmap.createBitmap(1024, 600, Bitmap.Config.ARGB_8888)
+        v.draw(Canvas(bmp))
+        File(dir, "wifi-1024x600.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun renderContent(name: String, w: Int = 1024, h: Int = 600, content: @androidx.compose.runtime.Composable () -> Unit) {
+        val dir = System.getenv("SHOT_DIR") ?: return
+        rule.mainClock.autoAdvance = false
+        rule.setContent(content)
+        rule.mainClock.advanceTimeBy(500)
+        val v = rule.activity.window.decorView
+        v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+        v.layout(0, 0, w, h)
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        v.draw(Canvas(bmp))
+        File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun day1024() {
+        za.lc79.dash.ui.C.day = true
+        try { shot("day-1024x600", 1024, 600, normal()) } finally { za.lc79.dash.ui.C.day = false }
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi", sdk = [34])
+    fun day1280() {
+        za.lc79.dash.ui.C.day = true
+        try { shot("day-1280x720", 1280, 720, normal()) } finally { za.lc79.dash.ui.C.day = false }
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun settings1024() = renderContent("settings-1024x600") {
+        za.lc79.dash.ui.SettingsScreen(za.lc79.dash.settings.AppSettings(), night = true, canWriteSettings = false, a = za.lc79.dash.ui.SettingsActions(), onFuelCal = {}, onGearCal = {}, onWifi = {}) {}
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun gear1024() {
+        val e = normal().engine!!.copy(rpm = 1650, speedKmh = 43, gear = 3)
+        renderContent("gear-1024x600") {
+            za.lc79.dash.ui.GearScreen(e, za.lc79.dash.settings.GearTable.DEFAULT, za.lc79.dash.settings.GearCaptureState(3, true, 0.45f, "Hold a steady speed in gear 3, clutch fully out..."), za.lc79.dash.ui.GearActions()) {}
+        }
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun fuelCalibrating1024() {
+        val e = normal().engine!!
+        val tt = za.lc79.dash.data.TripSummary(1_700_000_000_000L, 18.4, 2.2)
+        val fuel = za.lc79.dash.data.FuelInfo(
+            0.0131, 118.0, 5.1, 38.0, 130.0, 13.4, "Calibration started. Drive normally (100 km or more is best), then fill to the brim again.",
+            calibrating = true, thisTrip = tt, lastTrip = za.lc79.dash.data.TripSummary(1_699_990_000_000L, 24.0, 3.1), avg7dL100 = 13.1, tripCount = 7,
+            history = listOf("2026-11-20  x1.14  41.2 L vs 36.0 L, 280 km"),
+        )
+        renderContent("fuel-calibration-1024x600") {
+            za.lc79.dash.ui.FuelScreen(e, fuel, za.lc79.dash.data.TripStatus(), za.lc79.dash.ui.FuelActions()) {}
+        }
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun fuelStart1024() {
+        val e = normal().engine!!
+        val fuel = za.lc79.dash.data.FuelInfo(0.0125, 96.0, 0.0, 0.0, 130.0, null, "Not calibrated yet. Use FUEL CALIBRATION to start.")
+        renderContent("fuel-start-1024x600") {
+            za.lc79.dash.ui.FuelScreen(e, fuel, za.lc79.dash.data.TripStatus(), za.lc79.dash.ui.FuelActions()) {}
+        }
+    }
+
+    private val demoTrips = listOf(
+        za.lc79.dash.data.TripMeter(1_700_000_000_000L, 142.6, 18.9, 6_600_000, 7_200_000, 96),
+        za.lc79.dash.data.TripMeter(1_699_900_000_000L, 1286.4, 171.0, 61_000_000, 66_000_000, 118),
+    )
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun dashboardWithTrips1024() {
+        val n = normal()
+        renderContent("trips-dashboard-1024x600") { DashboardScreen(n, BtStatus(BtState.ON), hist, tripMeters = demoTrips) }
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi", sdk = [34])
+    fun dashboardWithTrips1280() {
+        val n = normal()
+        renderContent("trips-dashboard-1280x720", 1280, 720) { DashboardScreen(n, BtStatus(BtState.ON), hist, tripMeters = demoTrips) }
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun tripScreen1024() = renderContent("trips-screen-1024x600") { za.lc79.dash.ui.TripScreen(demoTrips, za.lc79.dash.ui.TripActions()) {} }
+
+    private fun arrowBitmap(): Bitmap {
+        val b = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+        val c = Canvas(b)
+        val p = android.graphics.Paint().apply { color = android.graphics.Color.WHITE; isAntiAlias = true; style = android.graphics.Paint.Style.FILL }
+        val path = android.graphics.Path().apply { moveTo(48f, 6f); lineTo(88f, 46f); lineTo(60f, 46f); lineTo(60f, 90f); lineTo(36f, 90f); lineTo(36f, 46f); lineTo(8f, 46f); close() }
+        c.drawPath(path, p)
+        return b
+    }
+
+    private val demoNav get() = za.lc79.dash.nav.NavInfo(
+        active = true, distance = "400 m", instruction = "Turn left onto Jan Smuts Ave", eta = "18:32", remaining = "12 min  ·  6.2 km", arrow = arrowBitmap(),
+    )
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun navActive1024() {
+        val n = normal()
+        renderContent("nav-active-1024x600") { DashboardScreen(n, BtStatus(BtState.ON), hist, nav = demoNav, navAccess = true) }
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun navIdle1024() {
+        val n = normal()
+        renderContent("nav-idle-1024x600") { DashboardScreen(n, BtStatus(BtState.ON), hist, navAccess = false) }
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi", sdk = [34])
+    fun navActiveDay1280() {
+        val n = normal()
+        za.lc79.dash.ui.C.day = true
+        try { renderContent("nav-active-day-1280x720", 1280, 720) { DashboardScreen(n, BtStatus(BtState.ON), hist, nav = demoNav, navAccess = true) } }
+        finally { za.lc79.dash.ui.C.day = false }
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun navScreen1024() {
+        val log = za.lc79.dash.wifi.EventLog(clock = { 1_700_000_000_000L })
+        listOf("maps: Turn left onto Jan Smuts Ave  |  400 m • 12 min (6.2 km) • ETA 18:32", "maps: Turn left onto Jan Smuts Ave  |  300 m • 12 min (6.2 km) • ETA 18:32").forEach(log::add)
+        renderContent("nav-screen-1024x600") { za.lc79.dash.ui.NavScreen(demoNav, true, log, za.lc79.dash.ui.NavActions()) {} }
+    }
+
+    private val demoPlaces = za.lc79.dash.nav.PlacesUi(
+        favourites = listOf(za.lc79.dash.nav.Place("Home", -26.1234, 28.0567), za.lc79.dash.nav.Place("Farm", -25.9, 28.1), za.lc79.dash.nav.Place("Engen Midrand", -25.99, 28.13), za.lc79.dash.nav.Place("Workshop", -26.2, 28.05)),
+        favStatus = "4 places · synced 14:02",
+        trips = listOf(
+            za.lc79.dash.nav.PlaceList("Namibia 2027", listOf("Upington", "Ai-Ais", "Sesriem", "Swakopmund", "Etosha Okaukuejo").mapIndexed { i, n -> za.lc79.dash.nav.Place(n, -28.0 + i, 21.0 + i) }),
+            za.lc79.dash.nav.PlaceList("Kruger 2027", listOf(za.lc79.dash.nav.Place("Satara", -24.4, 31.7))),
+        ),
+        tripName = "Namibia 2027", tripNext = 2, tripStatus = "2 trips · synced 14:02",
+        dest = za.lc79.dash.nav.Dest(za.lc79.dash.nav.Place("Sesriem", -26.0, 23.0), za.lc79.dash.nav.Kind.TRIP, 2, 0),
+    )
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun placesScreen1024() {
+        renderContent("places-1024x600") { za.lc79.dash.ui.PlacesScreen(demoPlaces, za.lc79.dash.ui.PlacesActions(), {}, {}, {}, {}) }
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun arrivalPrompt1024() {
+        val pr = za.lc79.dash.nav.ArrivalPrompt(za.lc79.dash.nav.Place("Ai-Ais", -27.0, 22.0), za.lc79.dash.nav.Kind.TRIP, za.lc79.dash.nav.Place("Sesriem", -26.0, 23.0), 2, 2, 5, "Namibia 2027")
+        renderContent("arrival-1024x600") {
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
+                za.lc79.dash.ui.PlacesScreen(demoPlaces, za.lc79.dash.ui.PlacesActions(), {}, {}, {}, {})
+                za.lc79.dash.ui.ArrivalPrompt(pr, za.lc79.dash.ui.PlacesActions())
+            }
+        }
+    }
+}

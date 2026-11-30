@@ -1,0 +1,230 @@
+package za.lc79.dash.ui
+
+import android.os.SystemClock
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import za.lc79.dash.wifi.EventLog
+import za.lc79.dash.wifi.NearbyNet
+import za.lc79.dash.wifi.WifiConfig
+import za.lc79.dash.wifi.WifiPhase
+import za.lc79.dash.wifi.WifiUi
+
+class WifiActions(
+    val onSave: (WifiConfig) -> kotlin.Unit = {},
+    val onConnect: () -> kotlin.Unit = {},
+    val onScan: () -> kotlin.Unit = {},
+    val onExport: () -> String? = { null },
+    val onOverlay: () -> kotlin.Unit = {},
+    val onOpenPicker: () -> kotlin.Unit = {},
+)
+
+fun phaseColor(p: WifiPhase): Color = when (p) {
+    WifiPhase.CONNECTED -> C.Ok
+    WifiPhase.CONNECTING, WifiPhase.DISCONNECTED_VISIBLE -> C.Warn
+    WifiPhase.DISCONNECTED_HIDDEN, WifiPhase.DISCONNECTED -> C.Danger
+    WifiPhase.OFF, WifiPhase.NOT_CONFIGURED -> C.Dim
+}
+
+private fun phaseText(p: WifiPhase) = when (p) {
+    WifiPhase.CONNECTED -> "CONNECTED"
+    WifiPhase.CONNECTING -> "CONNECTING"
+    WifiPhase.DISCONNECTED_VISIBLE -> "DOWN · HOTSPOT VISIBLE"
+    WifiPhase.DISCONNECTED_HIDDEN -> "DOWN · HOTSPOT NOT VISIBLE"
+    WifiPhase.DISCONNECTED -> "DOWN"
+    WifiPhase.OFF -> "WI-FI OFF"
+    WifiPhase.NOT_CONFIGURED -> "NOT SET UP"
+}
+
+/** Hotspot set-up, live status and the drop timeline. Opened by tapping the WIFI dot in the header. */
+@Composable
+fun WifiScreen(ui: WifiUi, cfg: WifiConfig, log: EventLog, a: WifiActions, nearby: List<NearbyNet> = emptyList(), pickerOpen: Boolean = false, onClose: () -> kotlin.Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(C.Bg)) {
+        val scale = minOf(maxWidth.value / 960f, maxHeight.value / 540f)
+        CompositionLocalProvider(LocalScale provides scale) {
+            var ssid by remember(cfg.ssid) { mutableStateOf(cfg.ssid) }
+            var pass by remember(cfg.password) { mutableStateOf(cfg.password) }
+            var showPass by remember { mutableStateOf(false) }
+            var picker by remember { mutableStateOf(pickerOpen) }
+            var msg by remember { mutableStateOf("") }
+            val version by log.version.collectAsState()
+            val lines = remember(version) { log.lines() }
+            val list = rememberLazyListState()
+            LaunchedEffect(version) { if (lines.isNotEmpty()) list.scrollToItem(lines.size - 1) }
+
+            Column(Modifier.fillMaxSize().padding(scaledDp(14f)), verticalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Label("WI-FI", size = 16f, color = C.Text)
+                    Spacer(Modifier.width(scaledDp(12f)))
+                    Pill(phaseText(ui.phase), phaseColor(ui.phase))
+                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End) {
+                        Button("CONNECT NOW") { a.onConnect(); msg = "Trying to join..." }
+                        Spacer(Modifier.width(scaledDp(8f)))
+                        Button("SCAN") { a.onScan() }
+                        Spacer(Modifier.width(scaledDp(8f)))
+                        Button("EXPORT") { msg = a.onExport()?.let { "Saved Downloads/$it" } ?: "Export failed" }
+                        Spacer(Modifier.width(scaledDp(8f)))
+                        Button("CLOSE", onClose)
+                    }
+                }
+                val up = if (ui.connectedSinceMs > 0) (SystemClock.elapsedRealtime() - ui.connectedSinceMs) / 1000 else null
+                Row(horizontalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
+                    Stat("HOTSPOT", ui.ssid.ifEmpty { "--" }, Modifier.weight(1.6f))
+                    Stat("SIGNAL", ui.rssi?.let { "$it dBm" } ?: "--", Modifier.weight(1f))
+                    Stat("BAND", ui.freqMhz?.let { if (it > 4000) "5 GHz" else "2.4 GHz" } ?: "--", Modifier.weight(1f))
+                    Stat("LINK", ui.linkMbps?.let { "$it Mbps" } ?: "--", Modifier.weight(1f))
+                    Stat("INTERNET", when (ui.internetOk) { true -> "OK"; false -> "NO"; null -> "--" }, Modifier.weight(0.8f))
+                    Stat("DROPS", ui.drops.toString(), Modifier.weight(0.7f))
+                    Stat("UP FOR", up?.let { "${it / 60}:${"%02d".format(it % 60)}" } ?: "--", Modifier.weight(0.8f))
+                }
+                if (ui.lastCause.isNotEmpty() || ui.note.isNotEmpty()) {
+                    Label(
+                        listOf(ui.note, if (ui.lastCause.isNotEmpty()) "last drop: ${ui.lastCause}" else "").filter { it.isNotEmpty() }.joinToString("   ·   "),
+                        size = 12f, color = C.Warn,
+                    )
+                }
+                Card(Modifier.fillMaxWidth()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextBox(ssid, { ssid = it }, "hotspot name: pick from the list or type it", Modifier.weight(1f))
+                            Spacer(Modifier.width(scaledDp(8f)))
+                            Button(if (picker) "HIDE LIST" else "PICK (${nearby.size})") { picker = !picker; if (picker) a.onOpenPicker() }
+                            Spacer(Modifier.width(scaledDp(8f)))
+                            TextBox(pass, { pass = it }, "hotspot password", Modifier.weight(1f), password = !showPass)
+                            Spacer(Modifier.width(scaledDp(8f)))
+                            Button(if (showPass) "HIDE" else "SHOW") { showPass = !showPass }
+                            Spacer(Modifier.width(scaledDp(8f)))
+                            Button("SAVE") { a.onSave(cfg.copy(ssid = ssid, password = pass)); msg = "Saved. Connecting..."; a.onConnect() }
+                        }
+                        if (picker) {
+                            Box(Modifier.fillMaxWidth().height(scaledDp(132f)).clip(RoundedCornerShape(scaledDp(8f))).background(C.Bg).border(1.dp, C.Border, RoundedCornerShape(scaledDp(8f)))) {
+                                if (nearby.isEmpty()) {
+                                    Label("No networks found yet. Wake the hotspot on the phone (Settings > Personal Hotspot), then tap SCAN. You can also type the name.", Modifier.padding(scaledDp(10f)), size = 12f, color = C.Warn)
+                                } else {
+                                    LazyColumn {
+                                        items(nearby) { n ->
+                                            Row(
+                                                Modifier.fillMaxWidth().clickable { ssid = n.ssid; picker = false }
+                                                    .background(if (n.ssid == ssid) C.Red.copy(alpha = 0.25f) else Color.Transparent)
+                                                    .padding(horizontal = scaledDp(12f), vertical = scaledDp(7f)),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Text(n.ssid, color = C.Text, fontSize = scaledSp(15f), fontFamily = Cond, modifier = Modifier.weight(1f))
+                                                Label((if (n.rssi > -127) "${n.rssi} dBm" else "") + (if (n.freqMhz > 0) "  ·  " + (if (n.freqMhz > 4000) "5 GHz" else "2.4 GHz") else ""), size = 11f)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Toggle("AUTO-CONNECT", cfg.autoConnect) { a.onSave(cfg.copy(autoConnect = it)) }
+                            Spacer(Modifier.width(scaledDp(8f)))
+                            Toggle("KEEP RADIO AWAKE", cfg.keepAwake) { a.onSave(cfg.copy(keepAwake = it)) }
+                            Spacer(Modifier.width(scaledDp(8f)))
+                            Toggle("INTERNET CHECK", cfg.probe) { a.onSave(cfg.copy(probe = it)) }
+                            Spacer(Modifier.width(scaledDp(8f)))
+                            Toggle("OPEN DASHBOARD AT START", cfg.showAtBoot) { a.onSave(cfg.copy(showAtBoot = it)) }
+                            Spacer(Modifier.width(scaledDp(8f)))
+                            Button("ALLOW POP-UP") { a.onOverlay() }
+                        }
+                        Label(
+                            msg.ifEmpty { "If the hotspot is 'not visible', the iPhone has put it to sleep: open Settings > Personal Hotspot on the phone. The radio then joins by itself." },
+                            size = 11f, color = C.Dim,
+                        )
+                    }
+                }
+                Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(scaledDp(8f))).background(C.Card).padding(scaledDp(8f))) {
+                    LazyColumn(state = list) {
+                        items(lines) { l ->
+                            Text(
+                                l, fontSize = scaledSp(10.5f), fontFamily = FontFamily.Monospace,
+                                color = when {
+                                    "DROP" in l || "LOST" in l || "FAILED" in l || " ! " in l -> C.Warn
+                                    "CONNECTED" in l -> C.Ok
+                                    else -> C.Text
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Stat(label: String, value: String, modifier: Modifier) {
+    Card(modifier) {
+        Column {
+            Label(label, size = 10f)
+            Num(value, 20f)
+        }
+    }
+}
+
+@Composable
+internal fun Toggle(text: String, on: Boolean, onChange: (Boolean) -> kotlin.Unit) {
+    Text(
+        text + if (on) "  ON" else "  OFF",
+        color = if (on) C.Text else C.Dim, fontSize = scaledSp(12f), fontFamily = Cond,
+        modifier = Modifier.clip(RoundedCornerShape(50))
+            .border(1.dp, if (on) C.Red else C.Border, RoundedCornerShape(50))
+            .background(if (on) C.Red.copy(alpha = 0.25f) else Color.Transparent)
+            .clickable { onChange(!on) }
+            .padding(horizontal = scaledDp(14f), vertical = scaledDp(6f)),
+    )
+}
+
+
+@Composable
+internal fun TextBox(value: String, onChange: (String) -> kotlin.Unit, hint: String, modifier: Modifier, password: Boolean = false) {
+    Box(modifier.clip(RoundedCornerShape(scaledDp(8f))).border(1.dp, C.Border, RoundedCornerShape(scaledDp(8f))).padding(horizontal = scaledDp(10f), vertical = scaledDp(8f))) {
+        if (value.isEmpty()) Text(hint, color = C.Dim, fontSize = scaledSp(12f), fontFamily = FontFamily.Monospace)
+        BasicTextField(
+            value, onChange, singleLine = true,
+            textStyle = TextStyle(color = C.Text, fontSize = scaledSp(14f), fontFamily = FontFamily.Monospace),
+            cursorBrush = SolidColor(C.Red),
+            visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
+            keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else KeyboardType.Text),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
