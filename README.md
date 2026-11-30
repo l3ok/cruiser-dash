@@ -2,6 +2,14 @@
 
 On-device Android dashboard for a 2023 Land Cruiser 79 V8 (1VD-FTV, 5-speed manual), built for a 1024x600 head unit.
 
+![Dashboard at night, with the Google Maps turn strip](screenshots/nav-active-1024x600.png)
+
+| Day theme | Navigation: favourites and trip | Arrival pop-up |
+|---|---|---|
+| ![Day theme](screenshots/day-1024x600.png) | ![Navigation screen](screenshots/places-1024x600.png) | ![Arrival pop-up](screenshots/arrival-1024x600.png) |
+
+*Screenshots are rendered by the unit tests with simulated data (set `SHOT_DIR` to regenerate them).*
+
 - **Engine data** from an ELM327 Bluetooth dongle: rpm, speed, load, boost, coolant, intake, fuel rail, ECU volts, gear detection.
 - **2nd battery** from a Victron SmartShunt (Instant Readout over BLE).
 - **Fuel use and range**: an estimate (the ECU reports no fuel level or rate), calibrated on the device from fill-ups; trip meters.
