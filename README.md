@@ -34,7 +34,7 @@ On-device Android dashboard for a 2023 Land Cruiser 79 V8 (1VD-FTV, 5-speed manu
 6. **Favourites and trips from Google Drive (optional).**
    1. In Google Drive create the folders `cruiser/favs` and `cruiser/trips`. Each file is a text, CSV or Google Sheet with one place per line: `Name, latitude, longitude` (for example `Home, -26.1234, 28.0567`).
    2. Everything in `cruiser/favs` is merged into one favourites list. In `cruiser/trips` **each file is one trip**: the file name is the trip name and the lines are its stops, in order.
-   3. In the app open Settings > *Google Drive*, tap **SIGN IN**, allow account access, then Google's read-only Drive screen. Change the folder paths here if you use other names, then **SAVE & SYNC**.
+   3. In the app open Settings > *Google Drive*, tap **SIGN IN**, pick your Google account in Android's account chooser, then accept Google's read-only Drive screen. Change the folder paths here if you use other names, then **SAVE & SYNC**.
    4. Open the navigation screen (tap the strip). **GO** starts Google Maps navigation. Pick a trip in the drop-down, then **NEXT STOP**. On arrival a pop-up offers **ROUTE TO NEXT**.
    - *If SIGN IN fails:* Google may refuse Drive access to an app it does not know. Create a free Google Cloud project, enable the Drive API, create an OAuth client of type **Android** with package `za.lc79.dash` and the SHA-1 of the key you signed the APK with (`keytool -list -v -keystore ~/.android/debug.keystore -storepass android`), and add your Google account as a test user.
 7. **Calibrate.** Gear calibration (Settings > GEAR CALIBRATION) and fuel calibration (Settings > FUEL CALIBRATION: fill the tank, START, drive, refill, FINISH with the litres) are done on the device.

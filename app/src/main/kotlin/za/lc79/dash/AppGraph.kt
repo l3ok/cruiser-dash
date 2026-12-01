@@ -122,14 +122,46 @@ class AppGraph(private val app: DashApp) {
     }
 
     // ------------------------------------------------------------------------------------ navigation places
-    /** "Notification access granted" does not mean Android has bound the listener (it often does not after a reboot): ask it to. */
-    fun rebindNavListener() {
+    private var rebindAttempts = 0
+    private var lastToggle = 0L
+
+    /**
+     * "Notification access granted" does not mean Android has bound the listener (on this radio it often does not after a
+     * reboot or update). Ask it to rebind; if that does not work, disable and re-enable the listener component, which makes
+     * Android re-evaluate and bind it. [force] is the REBIND button: try everything now.
+     */
+    fun rebindNavListener(force: Boolean = false) {
         val granted = androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(app).contains(app.packageName)
-        if (granted && !nav.listener.value) {
-            nav.log.add("asking Android to rebind the notification listener")
-            try { android.service.notification.NotificationListenerService.requestRebind(android.content.ComponentName(app, za.lc79.dash.nav.NavListener::class.java)) }
-            catch (e: Exception) { nav.log.add("! rebind failed: ${e.message}") }
+        if (nav.listener.value) { rebindAttempts = 0; return }
+        if (!granted) return
+        rebindAttempts++
+        val cn = android.content.ComponentName(app, za.lc79.dash.nav.NavListener::class.java)
+        if (rebindAttempts == 1 || force) diagnoseNavListener(cn)
+        if (rebindAttempts <= 3 || force || rebindAttempts % 10 == 0) nav.log.add("asking Android to rebind the notification listener (attempt $rebindAttempts)")
+        try { android.service.notification.NotificationListenerService.requestRebind(cn) }
+        catch (e: Exception) { nav.log.add("! rebind failed: ${e.message}") }
+        val now = android.os.SystemClock.elapsedRealtime()
+        if ((force || rebindAttempts >= 3) && (force || now - lastToggle > 300_000L)) {
+            lastToggle = now
+            try {
+                val pm = app.packageManager
+                pm.setComponentEnabledSetting(cn, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
+                pm.setComponentEnabledSetting(cn, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP)
+                nav.log.add("toggled the listener component off and on to force Android to bind it")
+            } catch (e: Exception) { nav.log.add("! component toggle failed: ${e.message}") }
         }
+    }
+
+    private fun diagnoseNavListener(cn: android.content.ComponentName) {
+        try {
+            val raw = Settings.Secure.getString(app.contentResolver, "enabled_notification_listeners") ?: ""
+            val entries = raw.split(":").filter { it.isNotBlank() }
+            val ours = entries.filter { it.startsWith(app.packageName + "/") }
+            val declared = app.packageManager.queryIntentServices(
+                android.content.Intent("android.service.notification.NotificationListenerService").setPackage(app.packageName), 0,
+            ).map { it.serviceInfo.name }
+            nav.log.add("listener diag: ${entries.size} enabled listeners, ours=$ours, component state=${app.packageManager.getComponentEnabledSetting(cn)}, declared=$declared, android ${android.os.Build.VERSION.SDK_INT}")
+        } catch (e: Exception) { nav.log.add("! listener diag failed: ${e.message}") }
     }
 
     private suspend fun placesLoop() {

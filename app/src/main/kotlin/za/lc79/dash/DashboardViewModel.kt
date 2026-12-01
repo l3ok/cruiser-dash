@@ -29,7 +29,8 @@ class DashboardViewModel(private val app: Application) : AndroidViewModel(app) {
     val tripMeters get() = obd.meters.state
     val nav get() = graph.nav
     val planner get() = graph.planner
-    fun rebindNav() = graph.rebindNavListener()
+    fun rebindNav() = graph.rebindNavListener(force = true)
+    fun rebindNavSoft() = graph.rebindNavListener()
     val places get() = graph.planner.ui
     val auth get() = graph.auth
     val victronConfig get() = graph.victronConfig.config

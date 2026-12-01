@@ -5,7 +5,8 @@ import android.accounts.AccountManager
 import android.accounts.AccountManagerCallback
 import android.app.Activity
 import android.content.Context
-import android.content.pm.PackageManager
+import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import java.net.URLEncoder
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -49,39 +50,49 @@ class DriveAuth(private val ctx: Context, private val kv: KeyValues, private val
 
     companion object { const val SCOPE = "oauth2:https://www.googleapis.com/auth/drive.readonly" }
 
-    fun hasPermission() = ctx.checkSelfPermission(android.Manifest.permission.GET_ACCOUNTS) == PackageManager.PERMISSION_GRANTED
+    private fun listed(): List<Account> =
+        try { am.getAccountsByType("com.google").toList() } catch (_: SecurityException) { emptyList() }
 
-    private fun accounts(): List<Account> =
-        try { if (hasPermission()) am.getAccountsByType("com.google").toList() else emptyList() } catch (_: SecurityException) { emptyList() }
-
+    /**
+     * Android 8+ hides accounts from apps until the user picks one in the system account chooser, so the chosen account's
+     * name is stored and used directly (it need not show up in the list).
+     */
     fun account(): Account? {
-        val all = accounts()
-        return all.firstOrNull { it.name == kv.get("account") } ?: all.firstOrNull()
+        val name = kv.get("account")?.takeIf { it.isNotBlank() }
+        val all = listed()
+        return all.firstOrNull { it.name == name } ?: name?.let { Account(it, "com.google") } ?: all.firstOrNull()
     }
 
     val consented get() = kv.get("consent") == "1"
 
     fun refresh() {
         val a = account()
-        val st = when {
-            !hasPermission() -> "Tap SIGN IN and allow access to accounts."
-            a == null -> "No Google account found on this radio."
-            else -> status
-        }
-        _ui.value = AuthUi(a?.name ?: "", accounts().size, consented, st)
+        _ui.value = AuthUi(a?.name ?: "", listed().size, consented, if (a == null) "No account chosen yet: tap SIGN IN and pick your Google account." else status)
     }
 
-    fun cycle() {
-        val all = accounts(); if (all.size < 2) return
-        val i = all.indexOfFirst { it.name == account()?.name }
-        kv.put("account", all[(i + 1) % all.size].name); kv.put("consent", "0"); setStatus("Tap SIGN IN to allow Drive for this account.")
+    /** Android's own account picker. */
+    @Suppress("DEPRECATION")
+    fun chooserIntent(): Intent =
+        if (Build.VERSION.SDK_INT >= 26) AccountManager.newChooseAccountIntent(null, null, arrayOf("com.google"), null, null, null, null)
+        else AccountManager.newChooseAccountIntent(null, null, arrayOf("com.google"), true, null, null, null, null)
+
+    /** Returns true when the chooser result named an account. */
+    fun onChosen(data: Intent?): Boolean {
+        val n = data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)
+        if (n.isNullOrBlank()) { note("No account was chosen."); return false }
+        kv.put("account", n); kv.put("consent", "0")
+        log.add("Google account chosen")
+        note("Account chosen. Asking Google for read-only Drive access…")
+        return true
     }
+
+    fun note(s: String) { setStatus(s) }
 
     private fun setStatus(s: String) { status = s; kv.put("authStatus", s); refresh() }
 
     /** Blocking: returns an access token or throws [DriveException] with a message fit for the screen. Call off the main thread. */
     fun token(): String {
-        val a = account() ?: throw DriveException("no Google account available (allow account access in Settings > SIGN IN)")
+        val a = account() ?: throw DriveException("no Google account chosen yet: tap SIGN IN in Settings")
         val b = try { am.getAuthToken(a, SCOPE, Bundle(), false, null, null).result }
         catch (e: Exception) { log.add("! token: ${e.javaClass.simpleName}: ${e.message}"); throw DriveException("Google refused: ${e.message ?: e.javaClass.simpleName}") }
         if (b.containsKey(AccountManager.KEY_INTENT)) throw DriveException("Drive access not allowed yet: tap SIGN IN in Settings")
@@ -95,8 +106,8 @@ class DriveAuth(private val ctx: Context, private val kv: KeyValues, private val
     /** Shows Google's one-time "allow read-only Drive access" screen. [done] runs when it succeeded. */
     fun signIn(activity: Activity, done: () -> Unit) {
         val a = account()
-        if (a == null) { setStatus("No Google account found on this radio."); return }
-        setStatus("Waiting for Google…")
+        if (a == null) { setStatus("No account chosen yet."); return }
+        setStatus("Waiting for Google (a permission screen should appear)…")
         try {
             am.getAuthToken(a, SCOPE, Bundle(), activity, AccountManagerCallback { fut ->
                 try {

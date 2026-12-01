@@ -37,7 +37,7 @@ fun DriveCard(places: PlacesUi, auth: AuthUi, a: DriveActions) {
                     if (auth.account.isEmpty()) "none" else auth.account + if (auth.accounts > 1) "  (1 of ${auth.accounts})" else "",
                     Modifier.weight(1f), size = 14f, color = C.Text,
                 )
-                if (auth.accounts > 1) { Button("CHANGE") { a.onCycle() }; Spacer(Modifier.width(scaledDp(8f))) }
+                if (auth.account.isNotEmpty()) { Button("CHANGE") { a.onCycle() }; Spacer(Modifier.width(scaledDp(8f))) }
                 Button(if (auth.granted) "RE-SIGN IN" else "SIGN IN") { a.onSignIn() }
             }
             if (auth.status.isNotEmpty() || auth.granted)

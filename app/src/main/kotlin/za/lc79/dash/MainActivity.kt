@@ -110,7 +110,7 @@ class MainActivity : ComponentActivity() {
                 places = places, placesActions = pa, auth = authUi, victron = victron, onSaveVictron = vm::saveVictron,
                 driveActions = DriveActions(
                     onSave = { f, t -> vm.planner.setFolders(f, t); vm.syncPlaces() }, onSignIn = ::signInDrive,
-                    onCycle = { vm.auth.cycle() }, onSync = vm::syncPlaces,
+                    onCycle = ::chooseGoogleAccount, onSync = vm::syncPlaces,
                 ),
             )
             ArrivalPrompt(places.prompt, pa)
@@ -118,17 +118,22 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private var pendingSignIn = false
-    private val accountPermLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-            vm.auth.refresh()
-            if (pendingSignIn) { pendingSignIn = false; if (vm.auth.hasPermission()) signInDrive() }
+    private val chooserLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+            if (r.resultCode == RESULT_OK && vm.auth.onChosen(r.data)) vm.auth.signIn(this) { vm.syncPlaces() }
+            else if (r.resultCode != RESULT_OK) vm.auth.note("Account choice cancelled.")
         }
 
-    /** One-time "allow read-only Drive access" for the Google account that is already on the radio. */
+    private fun chooseGoogleAccount() {
+        vm.auth.note("Opening the Google account chooser…")
+        try { chooserLauncher.launch(vm.auth.chooserIntent()) }
+        catch (e: Exception) { vm.auth.note("This radio cannot show the account chooser: ${e.message}") }
+    }
+
+    /** SIGN IN: pick the Google account if none is chosen yet, then Google's one-time "allow read-only Drive" screen. */
     private fun signInDrive() {
-        if (!vm.auth.hasPermission()) { pendingSignIn = true; accountPermLauncher.launch(arrayOf(Manifest.permission.GET_ACCOUNTS)); return }
-        vm.auth.signIn(this) { vm.syncPlaces() }
+        if (vm.auth.account() == null) chooseGoogleAccount()
+        else vm.auth.signIn(this) { vm.syncPlaces() }
     }
 
     private val canWrite = androidx.compose.runtime.mutableStateOf(false)
@@ -176,7 +181,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         vm.auth.refresh()
-        vm.rebindNav()
+        vm.rebindNavSoft()
         canWrite.value = android.provider.Settings.System.canWrite(this)
         navAccess.value = androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
         hideSystemBars()
