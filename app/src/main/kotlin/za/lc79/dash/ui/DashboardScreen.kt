@@ -92,6 +92,8 @@ fun DashboardScreen(
     onSaveVictron: (String, String) -> String? = { _, _ -> null },
     update: za.lc79.dash.update.UpdateUi = za.lc79.dash.update.UpdateUi(),
     updateActions: UpdateActions = UpdateActions(),
+    crash: za.lc79.dash.util.CrashSummary = za.lc79.dash.util.CrashSummary(),
+    diag: DiagActions = DiagActions(),
     startScreen: Int = 0,
 ) {
     var screen by remember { mutableStateOf(startScreen) }          // 0 dashboard, 1 OBD log, 2 fuel, 3 Wi-Fi, 4 settings, 5 gear calibration, 6 trips, 7 navigation (favourites + holiday), 8 navigation log
@@ -104,7 +106,7 @@ fun DashboardScreen(
         return
     }
     if (screen == 4) {
-        SettingsScreen(settings, night, canWriteSettings, settingsActions, onFuelCal = { screen = 2 }, onGearCal = { screen = 5 }, onWifi = { screen = 3 }, update = update, updateActions = updateActions, victron = victron, victronLink = state.batteryLink, onSaveVictron = onSaveVictron, places = places, auth = auth, drive = driveActions) { screen = 0 }
+        SettingsScreen(settings, night, canWriteSettings, settingsActions, onFuelCal = { screen = 2 }, onGearCal = { screen = 5 }, onWifi = { screen = 3 }, crash = crash, diag = diag, update = update, updateActions = updateActions, victron = victron, victronLink = state.batteryLink, onSaveVictron = onSaveVictron, places = places, auth = auth, drive = driveActions) { screen = 0 }
         return
     }
     if (screen == 7) {

@@ -33,6 +33,12 @@ class DashboardViewModel(private val app: Application) : AndroidViewModel(app) {
     fun rebindNavSoft() = graph.rebindNavListener()
     val places get() = graph.planner.ui
     val auth get() = graph.auth
+    val crash get() = za.lc79.dash.util.CrashLog.state
+    fun clearCrashes() = za.lc79.dash.util.CrashLog.clear()
+    fun exportCrashes(): String? {
+        val name = "cruiser-crash-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".txt"
+        return saveToDownloads(name, "text/plain", za.lc79.dash.util.CrashLog.text().ifEmpty { "No crashes recorded.\n" }.toByteArray())
+    }
     val updater get() = graph.updater
     val update get() = graph.updater.ui
     fun checkUpdate(repo: String, token: String) { graph.updater.setConfig(repo, token); graph.scope.launch { graph.updater.check() } }

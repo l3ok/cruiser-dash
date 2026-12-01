@@ -46,7 +46,24 @@ internal class PrefsKv(private val sp: SharedPreferences) : KeyValues {
  * the Victron shunt and Wi-Fi are connected, and the graphs and recorder are filling, whether or not the screen shows.
  */
 class AppGraph(private val app: DashApp) {
-    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /** An exception in any background coroutine is recorded, not fatal: it used to take the whole app down with it. */
+    val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Default +
+            kotlinx.coroutines.CoroutineExceptionHandler { _, e -> za.lc79.dash.util.CrashLog.record("uncaught in a background coroutine", e) },
+    )
+
+    /** Runs a long-lived loop; if it ever throws, the failure is recorded and the loop starts again after 5 s. */
+    private fun loop(name: String, block: suspend () -> Unit) = scope.launch {
+        while (true) {
+            try { block(); return@launch }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Throwable) {
+                za.lc79.dash.util.CrashLog.record("background loop '$name' failed and was restarted", e)
+                nav.log.add("! $name failed (${e.javaClass.simpleName}: ${e.message}); restarting")
+                delay(5_000)
+            }
+        }
+    }
     private fun kv(name: String) = PrefsKv(app.getSharedPreferences(name, Context.MODE_PRIVATE))
 
     val settings = SettingsStore(kv("settings"))
@@ -92,15 +109,15 @@ class AppGraph(private val app: DashApp) {
         // Refill the graphs from the last few minutes on disk (a restart should not leave a hole).
         try { history.restore(recorder.recent(System.currentTimeMillis() - 150_000)) } catch (_: Exception) {}
         evalDayNight()
-        scope.launch { guard.run() }
-        scope.launch { victron.run() }
-        scope.launch { obd.run() }
+        loop("bluetooth guard") { guard.run() }
+        loop("victron") { victron.run() }
+        loop("obd") { obd.run() }
         wifi.start(scope)
-        scope.launch { historyAndRecorderLoop() }
-        scope.launch { dayNightLoop() }
-        scope.launch { autoTripLoop() }
-        scope.launch { placesLoop() }
-        scope.launch { updateLoop() }
+        loop("history") { historyAndRecorderLoop() }
+        loop("day/night") { dayNightLoop() }
+        loop("auto trip") { autoTripLoop() }
+        loop("places") { placesLoop() }
+        loop("update check") { updateLoop() }
     }
 
     /** The radio woke up / the screen came on / power was connected: skip back-off everywhere and reconnect now. */
