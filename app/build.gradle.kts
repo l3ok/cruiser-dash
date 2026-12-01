@@ -15,8 +15,10 @@ android {
         // 28 on purpose: Android 10+ only lets apps targeting <= 28 add/enable Wi-Fi networks directly, and treats their
         // location access as always-on (needed for BLE/Wi-Fi scans while the screen is not showing). This is a sideloaded app.
         targetSdk = 28
-        versionCode = 1
-        versionName = "0.2"
+        // Release number: ./scripts/release.sh N passes -PappVersion=N; the in-app updater compares it with the GitHub tag vN.
+        val appVersion = (project.findProperty("appVersion") as String?)?.toIntOrNull() ?: 26
+        versionCode = appVersion
+        versionName = appVersion.toString()
     }
 
     buildTypes {

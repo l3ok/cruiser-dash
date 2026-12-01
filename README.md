@@ -39,6 +39,21 @@ On-device Android dashboard for a 2023 Land Cruiser 79 V8 (1VD-FTV, 5-speed manu
    - *If SIGN IN fails:* Google may refuse Drive access to an app it does not know. Create a free Google Cloud project, enable the Drive API, create an OAuth client of type **Android** with package `za.lc79.dash` and the SHA-1 of the key you signed the APK with (`keytool -list -v -keystore ~/.android/debug.keystore -storepass android`), and add your Google account as a test user.
 7. **Calibrate.** Gear calibration (Settings > GEAR CALIBRATION) and fuel calibration (Settings > FUEL CALIBRATION: fill the tank, START, drive, refill, FINISH with the litres) are done on the device.
 
+## Google Drive setup (one time, needs a Google Cloud project)
+Google only lets an app read Drive if the app is registered, otherwise sign-in fails with `UnregisteredOnApiConsole`. It is free and takes about 10 minutes, in a browser:
+1. Open https://console.cloud.google.com and create a project (for example "Cruiser Dash").
+2. *APIs & Services > Library*: enable **Google Drive API**.
+3. *APIs & Services > OAuth consent screen*: user type **External**, fill in an app name and your email, add the scope `.../auth/drive.readonly`, and add your own Google account under **Test users**. Leave the app in *Testing*.
+4. *APIs & Services > Credentials > Create credentials > OAuth client ID*: type **Android**, package name `za.lc79.dash`, and the SHA-1 fingerprint of the key the APK is signed with (`keytool -list -v -keystore ~/.android/debug.keystore -storepass android`). The released APKs use the SHA-1 `6B:17:16:98:75:6F:E9:79:8B:B6:EC:DF:10:D8:16:B0:1E:2A:11:3B`.
+5. On the radio tap **SIGN IN** again. No app update is needed.
+
+## Releases and updating the app
+Releases are published on GitHub as `vN` with the APK attached, and the app updates itself from them.
+- **Publish** (on the machine that holds the signing key): commit, then `scripts/release.sh 27 "what changed"`. It runs the tests, builds the release APK with version number 27, tags `v27` and creates the GitHub release.
+- **Update** (on the radio): Settings > *Software update*. The app checks by itself every 6 hours and the **SET** pill on the dashboard turns into an amber **UPDATE**. Tap **CHECK NOW**, then **DOWNLOAD**, then **INSTALL**. The first time, Android asks you to allow installs from this app.
+- **Private repository:** the radio needs a read-only token to see the releases. In GitHub: *Settings > Developer settings > Personal access tokens > Fine-grained tokens*, repository access **only this repository**, permission **Contents: read-only**. Type it into the *Token* field in Settings (it stays on the device). A public repository needs no token.
+- Android only installs an update that is signed with the same key as the installed app, so keep using the same key.
+
 ## Build
 Needs JDK 17 and the Android SDK 34 (set `sdk.dir` in `local.properties`).
 

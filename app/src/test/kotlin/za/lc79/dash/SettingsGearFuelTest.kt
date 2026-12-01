@@ -300,7 +300,7 @@ class TripMetersTest {
         assertEquals(70, m.engineMs / 60_000)                    // engine time includes the stop
         assertEquals(60, m.movingMs / 60_000)
         assertEquals(60, m.maxKmh)
-        assertEquals(m, t.state.value[1])                        // both meters count the same driving
+        assertEquals(m.copy(startWallMs = 0), t.state.value[1].copy(startWallMs = 0))   // both meters count the same driving (start stamps come from the real clock and can differ by a millisecond)
     }
 
     @Test fun nothingCountsWhileTheEcuIsSilent() {

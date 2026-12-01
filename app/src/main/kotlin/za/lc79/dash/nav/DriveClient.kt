@@ -88,13 +88,17 @@ class DriveAuth(private val ctx: Context, private val kv: KeyValues, private val
 
     fun note(s: String) { setStatus(s) }
 
+    private fun friendly(m: String) =
+        if (m.contains("UnregisteredOnApiConsole", true)) "Google does not know this app yet. Register it once in Google Cloud (see the README, 'Google Drive setup')."
+        else "Google refused: $m"
+
     private fun setStatus(s: String) { status = s; kv.put("authStatus", s); refresh() }
 
     /** Blocking: returns an access token or throws [DriveException] with a message fit for the screen. Call off the main thread. */
     fun token(): String {
         val a = account() ?: throw DriveException("no Google account chosen yet: tap SIGN IN in Settings")
         val b = try { am.getAuthToken(a, SCOPE, Bundle(), false, null, null).result }
-        catch (e: Exception) { log.add("! token: ${e.javaClass.simpleName}: ${e.message}"); throw DriveException("Google refused: ${e.message ?: e.javaClass.simpleName}") }
+        catch (e: Exception) { log.add("! token: ${e.javaClass.simpleName}: ${e.message}"); throw DriveException(friendly(e.message ?: e.javaClass.simpleName)) }
         if (b.containsKey(AccountManager.KEY_INTENT)) throw DriveException("Drive access not allowed yet: tap SIGN IN in Settings")
         val t = b.getString(AccountManager.KEY_AUTHTOKEN)
         if (t == null) { log.add("! token: no token, ${b.keySet().joinToString()} ${b.getString(AccountManager.KEY_ERROR_MESSAGE)}"); throw DriveException("Google gave no token: ${b.getString(AccountManager.KEY_ERROR_MESSAGE) ?: "unknown reason"}") }
@@ -116,7 +120,7 @@ class DriveAuth(private val ctx: Context, private val kv: KeyValues, private val
                     else { log.add("! sign-in: ${b.keySet().joinToString()}"); setStatus("Google gave no token.") }
                 } catch (e: Exception) {
                     log.add("! sign-in: ${e.javaClass.simpleName}: ${e.message}")
-                    setStatus("Sign-in failed: ${e.message ?: e.javaClass.simpleName}")
+                    setStatus("Sign-in failed: " + friendly(e.message ?: e.javaClass.simpleName))
                 }
             }, null)
         } catch (e: Exception) { setStatus("Sign-in failed: ${e.message}") }

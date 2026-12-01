@@ -90,6 +90,8 @@ fun DashboardScreen(
     driveActions: DriveActions = DriveActions(),
     victron: za.lc79.dash.settings.VictronConfig = za.lc79.dash.settings.VictronConfig(),
     onSaveVictron: (String, String) -> String? = { _, _ -> null },
+    update: za.lc79.dash.update.UpdateUi = za.lc79.dash.update.UpdateUi(),
+    updateActions: UpdateActions = UpdateActions(),
     startScreen: Int = 0,
 ) {
     var screen by remember { mutableStateOf(startScreen) }          // 0 dashboard, 1 OBD log, 2 fuel, 3 Wi-Fi, 4 settings, 5 gear calibration, 6 trips, 7 navigation (favourites + holiday), 8 navigation log
@@ -102,7 +104,7 @@ fun DashboardScreen(
         return
     }
     if (screen == 4) {
-        SettingsScreen(settings, night, canWriteSettings, settingsActions, onFuelCal = { screen = 2 }, onGearCal = { screen = 5 }, onWifi = { screen = 3 }, victron = victron, victronLink = state.batteryLink, onSaveVictron = onSaveVictron, places = places, auth = auth, drive = driveActions) { screen = 0 }
+        SettingsScreen(settings, night, canWriteSettings, settingsActions, onFuelCal = { screen = 2 }, onGearCal = { screen = 5 }, onWifi = { screen = 3 }, update = update, updateActions = updateActions, victron = victron, victronLink = state.batteryLink, onSaveVictron = onSaveVictron, places = places, auth = auth, drive = driveActions) { screen = 0 }
         return
     }
     if (screen == 7) {
@@ -133,7 +135,7 @@ fun DashboardScreen(
                 Modifier.fillMaxSize().padding(scaledDp(12f)),
                 verticalArrangement = Arrangement.spacedBy(gap),
             ) {
-                TopStrip(state, bt, trip, wifi, onOpenLog = { if (log != null) screen = 1 }, onOpenWifi = { screen = 3 }, onOpenSettings = { screen = 4 }, onToggleTrip = { fuelActions.onTrip(!trip.on) })
+                TopStrip(state, bt, trip, wifi, onOpenLog = { if (log != null) screen = 1 }, onOpenWifi = { screen = 3 }, onOpenSettings = { screen = 4 }, onToggleTrip = { fuelActions.onTrip(!trip.on) }, updateAvailable = update.available)
                 StatusBanner(state, bt, onBanner)
                 Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
@@ -149,7 +151,7 @@ fun DashboardScreen(
 }
 
 @Composable
-private fun TopStrip(s: DashboardState, bt: BtStatus, trip: TripStatus, wifi: WifiUi, onOpenLog: () -> kotlin.Unit, onOpenWifi: () -> kotlin.Unit, onOpenSettings: () -> kotlin.Unit, onToggleTrip: () -> kotlin.Unit) {
+private fun TopStrip(s: DashboardState, bt: BtStatus, trip: TripStatus, wifi: WifiUi, onOpenLog: () -> kotlin.Unit, onOpenWifi: () -> kotlin.Unit, onOpenSettings: () -> kotlin.Unit, onToggleTrip: () -> kotlin.Unit, updateAvailable: Boolean = false) {
     val e = s.engine
     val simLabel = when {
         s.engineLink == LinkState.SIM && s.batteryLink == LinkState.SIM -> "SIM"
@@ -183,7 +185,7 @@ private fun TopStrip(s: DashboardState, bt: BtStatus, trip: TripStatus, wifi: Wi
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val recText = if (trip.on) "● REC ${trip.elapsedMs / 60_000}:${"%02d".format(trip.elapsedMs / 1000 % 60)} · ${trip.rows}" else "REC"
-                Box(Modifier.clickable { onOpenSettings() }.padding(horizontal = scaledDp(6f), vertical = scaledDp(3f))) { Pill("SET", C.Dim) }
+                Box(Modifier.clickable { onOpenSettings() }.padding(horizontal = scaledDp(6f), vertical = scaledDp(3f))) { Pill(if (updateAvailable) "UPDATE" else "SET", if (updateAvailable) C.Warn else C.Dim) }
                 Spacer(Modifier.width(scaledDp(4f)))
                 // Generous touch target: this is tapped on the move.
                 Box(Modifier.clickable { onToggleTrip() }.padding(horizontal = scaledDp(6f), vertical = scaledDp(3f))) {

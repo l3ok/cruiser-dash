@@ -30,6 +30,7 @@ import za.lc79.dash.ui.PlacesActions
 import za.lc79.dash.ui.SettingsActions
 import za.lc79.dash.ui.TripActions
 import za.lc79.dash.ui.UiScale
+import za.lc79.dash.ui.UpdateActions
 import za.lc79.dash.ui.WifiActions
 
 class MainActivity : ComponentActivity() {
@@ -68,6 +69,7 @@ class MainActivity : ComponentActivity() {
             val navListening = vm.nav.listener.collectAsStateWithLifecycle().value
             val places = vm.places.collectAsStateWithLifecycle().value
             val victron = vm.victronConfig.collectAsStateWithLifecycle().value
+            val updateUi = vm.update.collectAsStateWithLifecycle().value
             val authUi = vm.auth.ui.collectAsStateWithLifecycle().value
             val cap = vm.gearCapture.collectAsStateWithLifecycle().value
             // Theme, text size and brightness follow the settings and the sun.
@@ -107,7 +109,8 @@ class MainActivity : ComponentActivity() {
                     onCapture = vm::startGearCapture, onCancel = vm::cancelGearCapture,
                     onCount = vm::setGearCount, onReset = vm::resetGears,
                 ),
-                places = places, placesActions = pa, auth = authUi, victron = victron, onSaveVictron = vm::saveVictron,
+                places = places, placesActions = pa, auth = authUi,
+                update = updateUi, updateActions = UpdateActions(onCheck = vm::checkUpdate, onDownload = vm::downloadUpdate, onInstall = ::installUpdate), victron = victron, onSaveVictron = vm::saveVictron,
                 driveActions = DriveActions(
                     onSave = { f, t -> vm.planner.setFolders(f, t); vm.syncPlaces() }, onSignIn = ::signInDrive,
                     onCycle = ::chooseGoogleAccount, onSync = vm::syncPlaces,
@@ -116,6 +119,19 @@ class MainActivity : ComponentActivity() {
             ArrivalPrompt(places.prompt, pa)
             }
         }
+    }
+
+    /** Opens the system installer on the downloaded APK (Android first asks once to allow installs from this app). */
+    private fun installUpdate() {
+        val u = vm.updater
+        if (!u.canInstall()) {
+            u.note("Allow 'Install unknown apps' for this app, come back, and tap INSTALL again.")
+            try { startActivity(u.unknownSourcesIntent()) } catch (_: Exception) { u.note("This radio has no 'Install unknown apps' screen.") }
+            return
+        }
+        val i = u.installIntent()
+        if (i == null) { u.note("Nothing downloaded yet."); return }
+        try { startActivity(i) } catch (e: Exception) { u.note("Could not open the installer: ${e.message}") }
     }
 
     private val chooserLauncher =

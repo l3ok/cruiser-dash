@@ -62,6 +62,7 @@ class AppGraph(private val app: DashApp) {
     )
     val wifi = WifiSupervisor(app, WifiConfigStore(kv("wifi")))
     val nav = za.lc79.dash.nav.NavHolder()
+    val updater = za.lc79.dash.update.Updater(app, kv("update"), nav.log, BuildConfig.VERSION_CODE)
     val auth = za.lc79.dash.nav.DriveAuth(app, kv("drive"), nav.log)
     val planner = za.lc79.dash.nav.NavPlanner(
         kv("places"), nav.log, nav.info, za.lc79.dash.nav.GoogleDrive(auth, nav.log), locate = { lastFix() },
@@ -99,6 +100,7 @@ class AppGraph(private val app: DashApp) {
         scope.launch { dayNightLoop() }
         scope.launch { autoTripLoop() }
         scope.launch { placesLoop() }
+        scope.launch { updateLoop() }
     }
 
     /** The radio woke up / the screen came on / power was connected: skip back-off everywhere and reconnect now. */
@@ -162,6 +164,15 @@ class AppGraph(private val app: DashApp) {
             ).map { it.serviceInfo.name }
             nav.log.add("listener diag: ${entries.size} enabled listeners, ours=$ours, component state=${app.packageManager.getComponentEnabledSetting(cn)}, declared=$declared, android ${android.os.Build.VERSION.SDK_INT}")
         } catch (e: Exception) { nav.log.add("! listener diag failed: ${e.message}") }
+    }
+
+    /** Looks for a new release a minute after start and then every 6 hours (only reports; it never installs by itself). */
+    private suspend fun updateLoop() {
+        delay(60_000)
+        while (true) {
+            runCatching { updater.check(manual = false) }
+            delay(6 * 3_600_000L)
+        }
     }
 
     private suspend fun placesLoop() {
