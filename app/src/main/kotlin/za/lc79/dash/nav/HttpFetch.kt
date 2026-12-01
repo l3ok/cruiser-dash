@@ -64,3 +64,23 @@ suspend fun httpDownload(url: String, headers: Map<String, String>, dest: java.i
     }
     error("too many redirects")
 }
+
+/** POSTs [body] and returns the response text (used for the Drive upload API). */
+suspend fun httpPost(url: String, headers: Map<String, String>, contentType: String, body: ByteArray): String = withContext(Dispatchers.IO) {
+    val c = URL(url).openConnection() as HttpURLConnection
+    c.requestMethod = "POST"; c.doOutput = true
+    c.connectTimeout = 20_000; c.readTimeout = 60_000
+    c.setRequestProperty("User-Agent", "CruiserDash")
+    headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
+    c.setRequestProperty("Content-Type", contentType)
+    c.setFixedLengthStreamingMode(body.size)
+    try {
+        c.outputStream.use { it.write(body) }
+        val code = c.responseCode
+        if (code !in 200..299) {
+            val err = try { c.errorStream?.use { String(it.readBytes().copyOf(400)).trim() } ?: "" } catch (_: Exception) { "" }
+            throw HttpStatusException(code, Regex("\"message\"\\s*:\\s*\"([^\"]+)\"").find(err)?.groupValues?.get(1) ?: "")
+        }
+        c.inputStream.use { String(it.readBytes(), Charsets.UTF_8) }
+    } finally { c.disconnect() }
+}

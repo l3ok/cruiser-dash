@@ -32,7 +32,7 @@ class ScreenshotTest {
     private fun normal(): DashboardState {
         val sim = SimulatedSource()
         var s = sim.step(0.1)
-        hist.boost.clear(); hist.amps.clear(); hist.coolant.clear(); hist.l100.clear()
+        hist.clear()
         repeat(600) { i -> s = sim.step(0.1); if (i % 5 == 0) hist.push(s.engine, s.battery) }
         return s.copy(engineLink = LinkState.LIVE, batteryLink = LinkState.LIVE)
     }

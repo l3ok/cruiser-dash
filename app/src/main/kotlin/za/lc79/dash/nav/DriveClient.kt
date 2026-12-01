@@ -27,6 +27,8 @@ interface DriveSource {
     /** Files (not sub-folders) directly inside the Drive folder at [path], e.g. "cruiser/favs", sorted by name. */
     suspend fun list(path: String): List<DriveFile>
     suspend fun read(f: DriveFile): String
+    /** Uploads [content] as a file called [name] into the Drive folder [path] (created if needed); returns the file name. */
+    suspend fun upload(path: String, name: String, mime: String, content: ByteArray): String
     /** True once the user has signed in, so background syncs can run without asking. */
     fun autoSyncAllowed(): Boolean
 }
@@ -48,7 +50,8 @@ class DriveAuth(private val ctx: Context, private val kv: KeyValues, private val
     val ui: StateFlow<AuthUi> = _ui.asStateFlow()
     private var status = kv.get("authStatus") ?: ""
 
-    companion object { const val SCOPE = "oauth2:https://www.googleapis.com/auth/drive.readonly" }
+    companion object { // read the favourites/trips folders, and create the log files the app uploads (drive.file only sees files this app made)
+        const val SCOPE = "oauth2:https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/drive.file" }
 
     private fun listed(): List<Account> =
         try { am.getAccountsByType("com.google").toList() } catch (_: SecurityException) { emptyList() }
@@ -63,7 +66,7 @@ class DriveAuth(private val ctx: Context, private val kv: KeyValues, private val
         return all.firstOrNull { it.name == name } ?: name?.let { Account(it, "com.google") } ?: all.firstOrNull()
     }
 
-    val consented get() = kv.get("consent") == "1"
+    val consented get() = kv.get("consent2") == "1"
 
     fun refresh() {
         val a = account()
@@ -80,7 +83,7 @@ class DriveAuth(private val ctx: Context, private val kv: KeyValues, private val
     fun onChosen(data: Intent?): Boolean {
         val n = data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)
         if (n.isNullOrBlank()) { note("No account was chosen."); return false }
-        kv.put("account", n); kv.put("consent", "0")
+        kv.put("account", n); kv.put("consent2", "0")
         log.add("Google account chosen")
         note("Account chosen. Asking Google for read-only Drive access…")
         return true
@@ -116,7 +119,7 @@ class DriveAuth(private val ctx: Context, private val kv: KeyValues, private val
             am.getAuthToken(a, SCOPE, Bundle(), activity, AccountManagerCallback { fut ->
                 try {
                     val b = fut.result
-                    if (b.getString(AccountManager.KEY_AUTHTOKEN) != null) { kv.put("consent", "1"); setStatus("Signed in."); log.add("Google Drive sign-in OK"); done() }
+                    if (b.getString(AccountManager.KEY_AUTHTOKEN) != null) { kv.put("consent2", "1"); setStatus("Signed in."); log.add("Google Drive sign-in OK"); done() }
                     else { log.add("! sign-in: ${b.keySet().joinToString()}"); setStatus("Google gave no token.") }
                 } catch (e: Exception) {
                     log.add("! sign-in: ${e.javaClass.simpleName}: ${e.message}")
@@ -163,4 +166,41 @@ class GoogleDrive(private val auth: DriveAuth, private val log: EventLog) : Driv
             else -> "$api/${f.id}?alt=media"
         },
     )
+
+    private suspend fun post(url: String, contentType: String, body: ByteArray): String {
+        var t = auth.token()
+        try { return httpPost(url, mapOf("Authorization" to "Bearer $t"), contentType, body) }
+        catch (e: HttpStatusException) {
+            if (e.code != 401) throw DriveException(if (e.code == 403) "Drive refused (${e.message})" else e.message ?: "HTTP ${e.code}")
+            auth.invalidate(t); t = auth.token()
+            return httpPost(url, mapOf("Authorization" to "Bearer $t"), contentType, body)
+        }
+    }
+
+    /** Finds or creates each folder of [path] (only folders this app made are visible to it) and returns the last one's id. */
+    private suspend fun ensureFolder(path: String): String {
+        var parent = "root"
+        for (seg in path.split('/').map { it.trim() }.filter { it.isNotEmpty() }) {
+            val q = "name='${esc(seg)}' and '$parent' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false"
+            val hit = DriveJson.files(get("$api?q=${enc(q)}&fields=${enc("files(id,name)")}&pageSize=5")).firstOrNull()
+            parent = hit?.id ?: JSONObject(
+                post(
+                    "$api?fields=id", "application/json; charset=UTF-8",
+                    JSONObject().put("name", seg).put("mimeType", "application/vnd.google-apps.folder").put("parents", org.json.JSONArray().put(parent)).toString().toByteArray(),
+                ),
+            ).getString("id")
+        }
+        return parent
+    }
+
+    override suspend fun upload(path: String, name: String, mime: String, content: ByteArray): String {
+        val parent = ensureFolder(path)
+        val boundary = "cruiser" + System.nanoTime()
+        val meta = JSONObject().put("name", name).put("parents", org.json.JSONArray().put(parent)).toString()
+        val head = "--$boundary\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n$meta\r\n--$boundary\r\nContent-Type: $mime\r\n\r\n"
+        val body = head.toByteArray() + content + "\r\n--$boundary--".toByteArray()
+        val r = post("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name", "multipart/related; boundary=$boundary", body)
+        log.add("uploaded $name to Drive/$path")
+        return JSONObject(r).optString("name", name)
+    }
 }

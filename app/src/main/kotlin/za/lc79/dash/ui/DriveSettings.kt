@@ -17,7 +17,8 @@ import za.lc79.dash.nav.AuthUi
 import za.lc79.dash.nav.PlacesUi
 
 class DriveActions(
-    val onSave: (String, String) -> kotlin.Unit = { _, _ -> },
+    val onSave: (String, String, String) -> kotlin.Unit = { _, _, _ -> },
+    val onToggleUpload: (Boolean) -> kotlin.Unit = {},
     val onSignIn: () -> kotlin.Unit = {},
     val onCycle: () -> kotlin.Unit = {},
     val onSync: () -> kotlin.Unit = {},
@@ -28,6 +29,7 @@ class DriveActions(
 fun DriveCard(places: PlacesUi, auth: AuthUi, a: DriveActions) {
     var fav by remember(places.favPath) { mutableStateOf(places.favPath) }
     var trip by remember(places.tripPath) { mutableStateOf(places.tripPath) }
+    var logs by remember(places.logPath) { mutableStateOf(places.logPath) }
     Card(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
             Label("GOOGLE DRIVE (FAVOURITES AND TRIPS)", size = 13f)
@@ -51,9 +53,19 @@ fun DriveCard(places: PlacesUi, auth: AuthUi, a: DriveActions) {
                 TextBox(trip, { trip = it }, "cruiser/trips", Modifier.weight(1f))
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Button(if (places.syncing) "SYNCING…" else "SAVE & SYNC") { a.onSave(fav, trip) }
+                Label("LOGS FOLDER", Modifier.width(scaledDp(110f)), size = 12f)
+                TextBox(logs, { logs = it }, "cruiser/logs", Modifier.weight(1f))
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Label("EXPORTED LOGS", Modifier.width(scaledDp(110f)), size = 12f)
+                Toggle("UPLOAD TO THE LOGS FOLDER", places.uploadLogs) { a.onToggleUpload(it) }
                 Spacer(Modifier.width(scaledDp(10f)))
-                Label("Folders are paths in My Drive. Read-only: the app never changes your files.", size = 11f)
+                Label("Exports still also save to Downloads. The app only sees folders it created itself.", Modifier.weight(1f), size = 11f)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Button(if (places.syncing) "SYNCING…" else "SAVE & SYNC") { a.onSave(fav, trip, logs) }
+                Spacer(Modifier.width(scaledDp(10f)))
+                Label("Folders are paths in My Drive. Reading never changes your files.", size = 11f)
             }
             Label("favourites: ${places.favStatus.ifEmpty { "not synced yet" }}", size = 11f)
             Label("trips: ${places.tripStatus.ifEmpty { "not synced yet" }}", size = 11f)

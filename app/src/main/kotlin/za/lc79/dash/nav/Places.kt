@@ -72,6 +72,8 @@ data class PlacesUi(
     val tripStatus: String = "",
     val favPath: String = "cruiser/favs",
     val tripPath: String = "cruiser/trips",
+    val logPath: String = "cruiser/logs",
+    val uploadLogs: Boolean = true,
     val dest: Dest? = null,
     val prompt: ArrivalPrompt? = null,
     val syncing: Boolean = false,
@@ -117,7 +119,8 @@ class NavPlanner(
         _ui.value = PlacesUi(
             favourites = PlaceFile.parse(kv.get("favText") ?: ""), favStatus = kv.get("favStatus") ?: "",
             trips = trips, tripName = name, tripNext = kv.get("hp:$name")?.toIntOrNull() ?: 0, tripStatus = kv.get("tripStatus") ?: "",
-            favPath = kv.get("favPath") ?: "cruiser/favs", tripPath = kv.get("tripPath") ?: "cruiser/trips", dest = d,
+            favPath = kv.get("favPath") ?: "cruiser/favs", tripPath = kv.get("tripPath") ?: "cruiser/trips",
+            logPath = kv.get("logPath") ?: "cruiser/logs", uploadLogs = kv.get("uploadLogs") != "0", dest = d,
         )
         lastOk = kv.get("lastOk")?.toLongOrNull() ?: 0L
     }
@@ -129,11 +132,34 @@ class NavPlanner(
         }
 
     // ------------------------------------------------------------------------------------------ sync
-    fun setFolders(fav: String, trip: String) {
+    fun setFolders(fav: String, trip: String, logs: String = _ui.value.logPath) {
         val f = fav.trim().trim('/').ifEmpty { "cruiser/favs" }; val t = trip.trim().trim('/').ifEmpty { "cruiser/trips" }
-        kv.put("favPath", f); kv.put("tripPath", t)
-        _ui.value = _ui.value.copy(favPath = f, tripPath = t)
+        val l = logs.trim().trim('/').ifEmpty { "cruiser/logs" }
+        kv.put("favPath", f); kv.put("tripPath", t); kv.put("logPath", l)
+        _ui.value = _ui.value.copy(favPath = f, tripPath = t, logPath = l)
         lastOk = 0L; lastTry = 0L
+    }
+
+    fun setUploadLogs(on: Boolean) { kv.put("uploadLogs", if (on) "1" else "0"); _ui.value = _ui.value.copy(uploadLogs = on) }
+
+    /** Exported logs go to Drive only when switched on and the user has signed in. */
+    fun canUpload() = _ui.value.uploadLogs && drive.autoSyncAllowed()
+
+    /** Uploads one exported file to the log folder; returns a message for the screen. */
+    suspend fun uploadLog(name: String, mime: String, bytes: ByteArray): String {
+        val path = _ui.value.logPath
+        return try { drive.upload(path, name, mime, bytes); "Uploaded to Drive: $path/$name" }
+        catch (e: Exception) { log.add("! upload of $name failed: ${e.message}"); "Drive upload failed: ${e.message ?: e.javaClass.simpleName}" }
+    }
+
+    /** Uploads [bytes] unless this same content was already uploaded under [key]. Returns the message, or null when nothing was done. */
+    suspend fun uploadOnce(key: String, name: String, mime: String, bytes: ByteArray): String? {
+        if (!canUpload() || bytes.isEmpty()) return null
+        val h = bytes.contentHashCode().toString()
+        if (kv.get("up:$key") == h) return null
+        val msg = uploadLog(name, mime, bytes)
+        if (msg.startsWith("Uploaded")) kv.put("up:$key", h)
+        return msg
     }
 
     /** True when a background sync should run: signed in, and never synced, or the last success is older than six hours (a failure retries after two minutes). */

@@ -115,7 +115,7 @@ class MainActivity : ComponentActivity() {
                 crash = crashUi, diag = DiagActions(onExport = vm::exportCrashes, onClear = vm::clearCrashes),
                 update = updateUi, updateActions = UpdateActions(onCheck = vm::checkUpdate, onDownload = vm::downloadUpdate, onInstall = ::installUpdate), victron = victron, onSaveVictron = vm::saveVictron,
                 driveActions = DriveActions(
-                    onSave = { f, t -> vm.planner.setFolders(f, t); vm.syncPlaces() }, onSignIn = ::signInDrive,
+                    onSave = { f, t, l -> vm.planner.setFolders(f, t, l); vm.syncPlaces() }, onToggleUpload = vm.planner::setUploadLogs, onSignIn = ::signInDrive,
                     onCycle = ::chooseGoogleAccount, onSync = vm::syncPlaces,
                 ),
             )

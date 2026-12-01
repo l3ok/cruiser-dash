@@ -198,7 +198,14 @@ class AppGraph(private val app: DashApp) {
         delay(20_000)
         var n = 0
         while (true) {
-            if (n++ % 15 == 0) rebindNavListener()
+            if (n++ % 15 == 0) {
+                rebindNavListener()
+                // a crash record that has not been uploaded yet goes to the Drive log folder by itself
+                za.lc79.dash.util.CrashLog.text().takeIf { it.isNotBlank() }?.let {
+                    val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(java.util.Date())
+                    runCatching { planner.uploadOnce("crash", "cruiser-crash-$stamp.txt", "text/plain", it.toByteArray()) }
+                }
+            }
             if (planner.syncDue()) runCatching { planner.sync() }
             planner.tick()
             delay(2_000)

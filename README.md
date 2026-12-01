@@ -43,9 +43,10 @@ On-device Android dashboard for a 2023 Land Cruiser 79 V8 (1VD-FTV, 5-speed manu
 Google only lets an app read Drive if the app is registered, otherwise sign-in fails with `UnregisteredOnApiConsole`. It is free and takes about 10 minutes, in a browser:
 1. Open https://console.cloud.google.com and create a project (for example "Cruiser Dash").
 2. *APIs & Services > Library*: enable **Google Drive API**.
-3. *APIs & Services > OAuth consent screen*: user type **External**, fill in an app name and your email, add the scope `.../auth/drive.readonly`, and add your own Google account under **Test users**. Leave the app in *Testing*.
+3. *APIs & Services > OAuth consent screen*: user type **External**, fill in an app name and your email, add the scopes `.../auth/drive.readonly` and `.../auth/drive.file`, and add your own Google account under **Test users**. Leave the app in *Testing*.
 4. *APIs & Services > Credentials > Create credentials > OAuth client ID*: type **Android**, package name `za.lc79.dash`, and the SHA-1 fingerprint of the key the APK is signed with (`keytool -list -v -keystore ~/.android/debug.keystore -storepass android`). The released APKs use the SHA-1 `6B:17:16:98:75:6F:E9:79:8B:B6:EC:DF:10:D8:16:B0:1E:2A:11:3B`.
-5. On the radio tap **SIGN IN** again. No app update is needed.
+5. On the radio tap **SIGN IN** again (accept the permission screen again after an update that adds scopes). No app update is needed.
+6. **Exported logs:** when you tap EXPORT on a log screen the file is saved to Downloads and also uploaded to the Drive folder in Settings > Google Drive > *Logs folder* (default `cruiser/logs`; switch it off with the toggle). A crash record is uploaded by itself. The app only sees Drive folders it created itself, so it makes its own `cruiser/logs`; an existing folder of the same name made by hand is not used.
 
 ## Releases and updating the app
 Releases are published on GitHub as `vN` with the APK attached, and the app updates itself from them.

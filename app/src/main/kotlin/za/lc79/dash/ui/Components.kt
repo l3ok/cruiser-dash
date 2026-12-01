@@ -25,7 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.geometry.CornerRadius
@@ -128,31 +128,44 @@ fun StatTile(
     }
 }
 
-/** Rolling history for the sparklines: one sample every 500 ms, newest last. */
+/**
+ * Rolling history for the sparklines: one sample every 500 ms, newest last. The recorder pushes from a background thread
+ * while the screen is drawing, so every series is an immutable list that is replaced whole (never edited in place):
+ * iterating a list that another thread is editing crashed the app with ConcurrentModificationException.
+ */
 class History(val cap: Int = 240) {
-    val boost = mutableStateListOf<Float>()
-    val amps = mutableStateListOf<Float>()
-    val coolant = mutableStateListOf<Float>()
-    val l100 = mutableStateListOf<Float>()
+    private val _boost = mutableStateOf<List<Float>>(emptyList())
+    private val _amps = mutableStateOf<List<Float>>(emptyList())
+    private val _coolant = mutableStateOf<List<Float>>(emptyList())
+    private val _l100 = mutableStateOf<List<Float>>(emptyList())
+    val boost: List<Float> get() = _boost.value
+    val amps: List<Float> get() = _amps.value
+    val coolant: List<Float> get() = _coolant.value
+    val l100: List<Float> get() = _l100.value
 
+    @Synchronized
     fun push(e: za.lc79.dash.data.EngineState?, b: za.lc79.dash.data.BatteryState?) {
-        add(boost, e?.boostKpa?.toFloat())
-        add(coolant, e?.coolantC?.toFloat())
-        add(l100, e?.instL100)
-        add(amps, b?.currentA)
+        add(_boost, e?.boostKpa?.toFloat())
+        add(_coolant, e?.coolantC?.toFloat())
+        add(_l100, e?.instL100)
+        add(_amps, b?.currentA)
     }
 
     /** Refills the graphs from recorded samples (1 s apart; each is added twice to match the 500 ms graph step). */
+    @Synchronized
     fun restore(samples: List<za.lc79.dash.data.Sample>) {
         for (s in samples) repeat(2) {
-            add(boost, s.boost?.toFloat()); add(coolant, s.coolant?.toFloat()); add(amps, s.battA); add(l100, s.l100)
+            add(_boost, s.boost?.toFloat()); add(_coolant, s.coolant?.toFloat()); add(_amps, s.battA); add(_l100, s.l100)
         }
     }
 
-    private fun add(l: androidx.compose.runtime.snapshots.SnapshotStateList<Float>, v: Float?) {
+    @Synchronized
+    fun clear() { _boost.value = emptyList(); _amps.value = emptyList(); _coolant.value = emptyList(); _l100.value = emptyList() }
+
+    private fun add(s: androidx.compose.runtime.MutableState<List<Float>>, v: Float?) {
         if (v == null) return
-        l.add(v)
-        if (l.size > cap) l.removeAt(0)
+        val old = s.value
+        s.value = if (old.size >= cap) old.subList(old.size - cap + 1, old.size) + v else old + v
     }
 }
 

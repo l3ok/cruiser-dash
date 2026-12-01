@@ -60,6 +60,11 @@ class PlacesTest {
         }
         override suspend fun read(f: DriveFile): String = folders.values.firstNotNullOf { it[f.id] }
         override fun autoSyncAllowed() = signedIn
+        val uploads = ArrayList<Triple<String, String, Int>>()
+        override suspend fun upload(path: String, name: String, mime: String, content: ByteArray): String {
+            fail?.let { throw DriveException(it) }
+            uploads += Triple(path, name, content.size); return name
+        }
     }
 
     private class Rig(val drive: FakeDrive = FakeDrive(mutableMapOf(
@@ -190,5 +195,28 @@ class PlacesTest {
         r.now += 10_000; r.info.value = NavInfo(); r.p.tick()
         r.now += 100_000; r.p.tick()
         assertNull(r.p.ui.value.dest); assertNull(r.p.ui.value.prompt)
+    }
+
+    @Test fun exportsGoToTheConfiguredLogFolderOnlyWhenSignedInAndSwitchedOn() = runBlocking {
+        val r = Rig()
+        assertTrue(r.p.canUpload())
+        assertEquals("Uploaded to Drive: cruiser/logs/a.txt", r.p.uploadLog("a.txt", "text/plain", "hello".toByteArray()))
+        r.p.setFolders("cruiser/favs", "cruiser/trips", "/cars/logs/")
+        r.p.uploadLog("b.txt", "text/plain", ByteArray(3))
+        assertEquals(listOf(Triple("cruiser/logs", "a.txt", 5), Triple("cars/logs", "b.txt", 3)), r.drive.uploads)
+        r.p.setUploadLogs(false); assertTrue(!r.p.canUpload())
+        r.p.setUploadLogs(true); r.drive.signedIn = false; assertTrue(!r.p.canUpload())
+    }
+
+    @Test fun failedUploadIsReportedAndSameContentIsNotUploadedTwice() = runBlocking {
+        val r = Rig()
+        r.drive.fail = "HTTP 403"
+        assertTrue(r.p.uploadLog("a.txt", "text/plain", ByteArray(1)).startsWith("Drive upload failed"))
+        assertTrue(r.p.uploadOnce("crash", "c.txt", "text/plain", "x".toByteArray())!!.startsWith("Drive upload failed"))
+        r.drive.fail = null
+        assertTrue(r.p.uploadOnce("crash", "c.txt", "text/plain", "x".toByteArray())!!.startsWith("Uploaded"))
+        assertNull(r.p.uploadOnce("crash", "c2.txt", "text/plain", "x".toByteArray()))      // same content: already uploaded
+        assertTrue(r.p.uploadOnce("crash", "c3.txt", "text/plain", "xy".toByteArray())!!.startsWith("Uploaded"))
+        assertEquals(listOf("c.txt", "c3.txt"), r.drive.uploads.map { it.second })
     }
 }

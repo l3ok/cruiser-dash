@@ -91,7 +91,18 @@ class DashboardViewModel(private val app: Application) : AndroidViewModel(app) {
         return saveToDownloads(name, "text/plain", obd.log.exportText().toByteArray())
     }
 
+    /** Saves to Downloads and, when switched on in Settings, also uploads to the configured Drive folder in the background. */
     private fun saveToDownloads(name: String, mime: String, bytes: ByteArray): String? {
+        val saved = saveLocal(name, mime, bytes)
+        if (graph.planner.canUpload()) graph.scope.launch { toast(graph.planner.uploadLog(name, mime, bytes)) }
+        return saved
+    }
+
+    private fun toast(msg: String) {
+        android.os.Handler(android.os.Looper.getMainLooper()).post { android.widget.Toast.makeText(app, msg, android.widget.Toast.LENGTH_LONG).show() }
+    }
+
+    private fun saveLocal(name: String, mime: String, bytes: ByteArray): String? {
         if (Build.VERSION.SDK_INT < 29) return null
         return try {
             val cv = ContentValues().apply {
