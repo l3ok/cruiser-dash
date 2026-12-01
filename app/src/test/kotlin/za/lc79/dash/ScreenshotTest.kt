@@ -302,4 +302,20 @@ class ScreenshotTest {
             }
         }
     }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun faultCodes1024() {
+        val st = za.lc79.dash.data.DtcState(
+            at = 1L, mil = true, count = 2,
+            stored = listOf(za.lc79.dash.data.Dtc("P0087", za.lc79.dash.data.Dtcs.describe("P0087")), za.lc79.dash.data.Dtc("P0299", za.lc79.dash.data.Dtcs.describe("P0299"))),
+            pending = emptyList(), permanent = null,
+        )
+        renderContent("fault-codes-1024x600") { za.lc79.dash.ui.DtcScreen(st, za.lc79.dash.ui.DtcActions()) {} }
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun checkEngine1024() {
+        val s = normal()
+        shot("check-engine-1024x600", 1024, 600, s.copy(engine = s.engine!!.copy(milOn = true, dtcCount = 2)))
+    }
 }

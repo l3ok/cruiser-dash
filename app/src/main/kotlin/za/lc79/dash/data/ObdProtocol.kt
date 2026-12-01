@@ -4,6 +4,7 @@ import kotlin.math.abs
 
 /** Mode 01 PIDs we use. */
 object Pid {
+    const val STATUS = 0x01        // monitor status: bit 7 = check-engine light, bits 0-6 = stored code count
     const val LOAD = 0x04
     const val COOLANT = 0x05
     const val MAP = 0x0B
@@ -95,7 +96,7 @@ object Elm {
         if (d.isEmpty()) return null
         return when (pid) {
             Pid.RPM -> if (d.size >= 2) ab() / 4.0 else null
-            Pid.SPEED, Pid.MAP, Pid.BARO -> a()
+            Pid.SPEED, Pid.MAP, Pid.BARO, Pid.STATUS -> a()
             Pid.LOAD, Pid.THROTTLE, Pid.FUEL_LEVEL, Pid.THROTTLE_B, Pid.PEDAL_D, Pid.PEDAL_E -> a() * 100.0 / 255.0
             Pid.MAF -> if (d.size >= 2) ab() / 100.0 else null
             Pid.COOLANT, Pid.INTAKE -> a() - 40.0
@@ -175,6 +176,8 @@ class EngineAccumulator(
             fuelRailMpa = rail?.toFloat(),
             ecuVolts = get(Pid.VOLTS, now)?.toFloat(),
             mafGps = get(Pid.MAF, now)?.toFloat(),
+            milOn = get(Pid.STATUS, now)?.toInt()?.let { it and 0x80 != 0 },
+            dtcCount = get(Pid.STATUS, now)?.toInt()?.let { it and 0x7F },
             pedalPct = get(Pid.PEDAL_D, now)?.toInt(),
             fuelLitres = litres?.toFloat(),
             fuelLevelPct = pct?.toInt(),

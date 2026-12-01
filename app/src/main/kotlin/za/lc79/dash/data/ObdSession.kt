@@ -35,6 +35,9 @@ class ObdLog(
     val info: StateFlow<String> = _info.asStateFlow()
     private val _victron = MutableStateFlow("")
     val victron: StateFlow<String> = _victron.asStateFlow()
+    private val _dtc = MutableStateFlow(DtcState())
+    val dtc: StateFlow<DtcState> = _dtc.asStateFlow()
+    fun setDtc(s: DtcState) { _dtc.value = s }
     private val _scanStatus = MutableStateFlow("")
     val scanStatus: StateFlow<String> = _scanStatus.asStateFlow()
 
@@ -99,7 +102,7 @@ class ObdSession(
     private val items = listOf(
         Item(Pid.RPM, 250), Item(Pid.MAP, 250), Item(Pid.SPEED, 500), Item(Pid.LOAD, 600),
         Item(Pid.THROTTLE, 600), Item(Pid.FUEL_RATE, 1000), Item(Pid.COOLANT, 3000),
-        Item(Pid.INTAKE, 3000), Item(Pid.RAIL, 3000), Item(Pid.RAIL_ABS, 3000),
+        Item(Pid.STATUS, 30_000), Item(Pid.INTAKE, 3000), Item(Pid.RAIL, 3000), Item(Pid.RAIL_ABS, 3000),
         Item(Pid.VOLTS, 3000), Item(Pid.FUEL_LEVEL, 30_000), Item(Pid.BARO, 60_000),
         // Trip-logging extras: air flow and pedal for the fuel model, plus the unidentified mode-21 ids that moved with rpm.
         Item(Pid.MAF, 700, trip = true), Item(Pid.PEDAL_D, 1000, trip = true), Item(Pid.PEDAL_E, 1000, trip = true),
@@ -128,6 +131,8 @@ class ObdSession(
             cmd == "!SCANF4" -> scan(0x22, (0xF400..0xF5FF).toList(), manual, "22F4")   // WWH-OBD (ISO 27145-2) data identifiers
             cmd == "!SNIFF" -> sniff(manual)
             cmd == "!STOP" -> {}
+            cmd == "!DTC" -> readDtcs()
+            cmd == "!CLEARDTC" -> clearDtcs()
             cmd == "!TRIP1" -> tripStart()
             cmd == "!TRIP0" -> tripStop()
             else -> ex(cmd, 4_000)
@@ -277,6 +282,48 @@ class ObdSession(
         log.setScanStatus("CAN sniff done: ${stats.size} ids. Run again at a different rpm to get a DIFF.")
     }
 
+    // ------------------------------------------------------------------------------------ fault codes
+    private suspend fun readMode(mode: Int, canCount: Boolean): List<Dtc>? {
+        val raw = ex("%02X".format(mode), 6_000)
+        return when (Elm.classify(raw)) {
+            Elm.Kind.NO_DATA -> emptyList()      // ECUs answer NO DATA when they have nothing to report
+            Elm.Kind.OK -> Dtcs.parse(raw, mode, canCount)?.map { Dtc(it, Dtcs.describe(it)) }
+            else -> null
+        }
+    }
+
+    /** Reads the check-engine status and the stored (03), pending (07) and permanent (0A) fault codes. Read-only. */
+    private suspend fun readDtcs() {
+        log.setDtc(log.dtc.value.copy(busy = true, message = "Reading…"))
+        val proto = Elm.lines(ex("ATDPN", 1_500)).firstOrNull()?.removePrefix("A") ?: "6"
+        val canCount = proto in setOf("6", "7", "8", "9", "A", "B", "C")
+        val status = Elm.pidData(ex(pidCmd(Pid.STATUS), 3_000), Pid.STATUS)?.firstOrNull()?.toInt()?.and(0xFF)
+        val stored = readMode(0x03, canCount)
+        val pending = readMode(0x07, canCount)
+        val permanent = readMode(0x0A, canCount)
+        val answered = status != null || stored != null
+        log.setDtc(
+            DtcState(
+                at = System.currentTimeMillis(), mil = status?.let { it and 0x80 != 0 }, count = status?.and(0x7F),
+                stored = stored, pending = pending, permanent = permanent,
+                message = if (answered) "" else "No answer from the ECU. Turn the ignition on and read again.",
+            ),
+        )
+        log.add("fault codes: stored=${stored?.joinToString { it.code } ?: "n/a"} pending=${pending?.joinToString { it.code } ?: "n/a"} permanent=${permanent?.joinToString { it.code } ?: "n/a"} mil=${status?.let { it and 0x80 != 0 }}")
+    }
+
+    /** Service 04: erases the stored codes and freeze-frame data. Refused while the vehicle is moving. */
+    private suspend fun clearDtcs() {
+        val speed = acc.snapshot(clock()).speedKmh
+        if (speed != null && speed > 3) { log.setDtc(log.dtc.value.copy(busy = false, message = "Stop the vehicle before clearing codes.")); return }
+        log.setDtc(log.dtc.value.copy(busy = true, message = "Clearing…"))
+        val raw = ex("04", 6_000)
+        val ok = Elm.lines(raw).any { it.replace(" ", "").uppercase().startsWith("44") }
+        log.add(if (ok) "fault codes cleared" else "! the ECU did not accept the clear request: ${Elm.lines(raw).joinToString(" ")}")
+        readDtcs()
+        log.setDtc(log.dtc.value.copy(message = if (ok) "Codes cleared. Permanent codes stay until the fault is really fixed." else "The ECU did not accept the clear request (ignition on, engine off?)."))
+    }
+
     private suspend fun hardwareInit() {
         val z = ex("ATZ", 3_000)
         adapterInfo = Elm.lines(z).lastOrNull() ?: ""
@@ -333,6 +380,8 @@ class ObdSession(
             onLink(LinkState.ENGINE_OFF)
             onEngine(null)
             acc.clear()
+            // Never go straight back to probing: an ECU that answers 0100 but nothing else would otherwise be hammered in a tight loop.
+            waitDraining(manual, 2_000)
         }
     }
 

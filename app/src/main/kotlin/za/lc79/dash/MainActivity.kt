@@ -25,6 +25,7 @@ import za.lc79.dash.ui.GearActions
 import androidx.compose.foundation.layout.fillMaxSize
 import za.lc79.dash.ui.ArrivalPrompt
 import za.lc79.dash.ui.DiagActions
+import za.lc79.dash.ui.DtcActions
 import za.lc79.dash.ui.DriveActions
 import za.lc79.dash.ui.NavActions
 import za.lc79.dash.ui.PlacesActions
@@ -70,6 +71,7 @@ class MainActivity : ComponentActivity() {
             val navListening = vm.nav.listener.collectAsStateWithLifecycle().value
             val places = vm.places.collectAsStateWithLifecycle().value
             val victron = vm.victronConfig.collectAsStateWithLifecycle().value
+            val dtcUi = vm.obdLog.dtc.collectAsStateWithLifecycle().value
             val crashUi = vm.crash.collectAsStateWithLifecycle().value
             val updateUi = vm.update.collectAsStateWithLifecycle().value
             val authUi = vm.auth.ui.collectAsStateWithLifecycle().value
@@ -112,6 +114,7 @@ class MainActivity : ComponentActivity() {
                     onCount = vm::setGearCount, onReset = vm::resetGears,
                 ),
                 places = places, placesActions = pa, auth = authUi,
+                dtc = dtcUi, dtcActions = DtcActions(onRead = { vm.sendRaw("!DTC") }, onClear = { vm.sendRaw("!CLEARDTC") }),
                 crash = crashUi, diag = DiagActions(onExport = vm::exportCrashes, onClear = vm::clearCrashes),
                 update = updateUi, updateActions = UpdateActions(onCheck = vm::checkUpdate, onDownload = vm::downloadUpdate, onInstall = ::installUpdate), victron = victron, onSaveVictron = vm::saveVictron,
                 driveActions = DriveActions(

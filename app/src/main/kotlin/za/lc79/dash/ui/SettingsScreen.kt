@@ -55,7 +55,7 @@ private fun Stepper(label: String, value: Int, onChange: (Int) -> kotlin.Unit) {
 @Composable
 fun SettingsScreen(
     s: AppSettings, night: Boolean, canWriteSettings: Boolean, a: SettingsActions,
-    onFuelCal: () -> kotlin.Unit, onGearCal: () -> kotlin.Unit, onWifi: () -> kotlin.Unit,
+    onFuelCal: () -> kotlin.Unit, onGearCal: () -> kotlin.Unit, onWifi: () -> kotlin.Unit, onFaults: () -> kotlin.Unit = {},
     crash: za.lc79.dash.util.CrashSummary = za.lc79.dash.util.CrashSummary(), diag: DiagActions = DiagActions(),
     update: za.lc79.dash.update.UpdateUi = za.lc79.dash.update.UpdateUi(), updateActions: UpdateActions = UpdateActions(),
     victron: za.lc79.dash.settings.VictronConfig = za.lc79.dash.settings.VictronConfig(), victronLink: za.lc79.dash.data.LinkState = za.lc79.dash.data.LinkState.OFF,
@@ -121,6 +121,8 @@ fun SettingsScreen(
                             Button("GEAR CALIBRATION", onGearCal)
                             Spacer(Modifier.width(scaledDp(10f)))
                             Button("WI-FI", onWifi)
+                            Spacer(Modifier.width(scaledDp(10f)))
+                            Button("FAULT CODES", onFaults)
                         }
                         Label("Everything runs and is saved on this device; nothing has to be uploaded.", size = 12f)
                     }

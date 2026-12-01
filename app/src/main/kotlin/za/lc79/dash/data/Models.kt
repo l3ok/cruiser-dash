@@ -17,6 +17,8 @@ data class EngineState(
     val ecuVolts: Float? = null,
     val mafGps: Float? = null,       // air flow, g/s
     val pedalPct: Int? = null,       // accelerator pedal position
+    val milOn: Boolean? = null,      // check-engine light (PID 01)
+    val dtcCount: Int? = null,       // stored fault codes (PID 01)
     // Fuel: only present if the ECU supports fuel level (2F) / fuel rate (5E).
     val fuelLitres: Float? = null,
     val fuelLevelPct: Int? = null,

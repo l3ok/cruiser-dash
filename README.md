@@ -15,6 +15,7 @@ On-device Android dashboard for a 2023 Land Cruiser 79 V8 (1VD-FTV, 5-speed manu
 - **Fuel use and range**: an estimate (the ECU reports no fuel level or rate), calibrated on the device from fill-ups; trip meters.
 - **Navigation**: Google Maps turn-by-turn strip (reads the Maps notification), favourites and trips synced from Google Drive folders, arrival pop-up with "route to next waypoint".
 - **Background service** that starts at boot, reconnects Bluetooth / OBD / Victron / Wi-Fi and records data for graphs and averages.
+- **Fault codes:** reads stored, pending and permanent codes with plain-language names, shows a CHECK ENGINE warning on the dashboard, and clears codes (two taps, only when stopped).
 - Day / night theme, on-device gear and fuel calibration, Wi-Fi hotspot auto-connect and debug log.
 
 ## Requirements
@@ -38,6 +39,43 @@ On-device Android dashboard for a 2023 Land Cruiser 79 V8 (1VD-FTV, 5-speed manu
    4. Open the navigation screen (tap the strip). **GO** starts Google Maps navigation. Pick a trip in the drop-down, then **NEXT STOP**. On arrival a pop-up offers **ROUTE TO NEXT**.
    - *If SIGN IN fails:* Google may refuse Drive access to an app it does not know. Create a free Google Cloud project, enable the Drive API, create an OAuth client of type **Android** with package `za.lc79.dash` and the SHA-1 of the key you signed the APK with (`keytool -list -v -keystore ~/.android/debug.keystore -storepass android`), and add your Google account as a test user.
 7. **Calibrate.** Gear calibration (Settings > GEAR CALIBRATION) and fuel calibration (Settings > FUEL CALIBRATION: fill the tank, START, drive, refill, FINISH with the litres) are done on the device.
+
+## What the car reports (OBD data)
+This is what the ECU of the 2023 Land Cruiser 79 V8 (1VD-FTV) reported itself (OBD protocol ISO 15765, 11-bit CAN, via an ELM327 v1.5). Your own vehicle may differ: the OBD log screen (long-press the logo) shows a "supported PIDs" line after connecting.
+
+**Standard readings (mode 01, "PIDs")**
+
+| PID | Reading | Used by the app |
+|---|---|---|
+| 0C | Engine speed (rpm) | Dashboard, gear detection |
+| 0D | Vehicle speed (km/h) | Dashboard, gear detection, trips |
+| 04 | Calculated engine load (%) | Dashboard, fuel estimate |
+| 11 | Throttle position (%) | Dashboard |
+| 0B | Intake manifold pressure (kPa) | Boost = this minus barometric pressure |
+| 33 | Barometric pressure (about 99 kPa) | Boost |
+| 05 | Coolant temperature | Dashboard |
+| 0F | Intake air temperature | Dashboard |
+| 23 | Fuel rail pressure (about 31 MPa at idle) | Dashboard |
+| 42 | Control module (ECU) voltage | Dashboard |
+| 10 | Air mass flow (g/s) | Trip log |
+| 49 / 4A | Accelerator pedal position D / E (%) | Trip log |
+| 47 | Throttle position B (%) | Trip log |
+| 01 | Monitor status: check-engine light and stored-code count | CHECK ENGINE warning, fault codes |
+| 1F | Run time since engine start (s) | Not shown yet |
+| 30 / 31 | Warm-ups / distance since codes were cleared | Not shown yet |
+| 21 / 4D / 4E | Distance and time with the light on / since codes were cleared | Not shown yet |
+| 1C | OBD standard (reports EOBD) | Not shown yet |
+| 4F | Maximum values of some sensor readings | Not shown yet |
+| 00 / 20 / 40 | Lists of which other PIDs exist | Internal |
+
+**Not available on this ECU:** fuel level (2F), fuel flow (5E and 81-9F), gearbox temperature (5-speed manual), and injection quantity (not found anywhere, including the Toyota-specific mode 21 list). That is why fuel use is an estimate calibrated by fill-ups, and why the gear is worked out from rpm and speed.
+
+**Toyota-specific extras (mode 21):** about 54 ids answer (A3, AD, B6-BA, C0-C2, DC-E4, E6, E7, EA, EE, F1, F3 and mirrors of the standard ones). Most repeat the standard readings; AD is a fuel-on flag (0 when coasting on overrun), C1 reads "VD" (the engine family) and C2 a calibration ID. The rest are not decoded. The OBD log screen can sweep them (SCAN 21, SCAN 22, SCAN F4/F5, CAN SNIFF) and export the results.
+
+**Fault codes (services 03, 07, 0A, 04)**
+- Open Settings > **FAULT CODES** (or tap the red **CHECK ENGINE** pill that appears on the dashboard when the light is on). The screen reads the check-engine status, the *stored* codes (03), the *pending* codes (07) and the *permanent* codes (0A), and shows a plain-language name for the common ones. Reading changes nothing.
+- **CLEAR CODES** needs two taps within 6 seconds and is refused while the vehicle is moving. It erases the stored codes and freeze-frame data and resets the emissions readiness checks. Permanent codes stay until the fault is really fixed. Fix the cause first, otherwise the light returns.
+- The app only reads and clears the engine ECU's OBD codes. Other modules (ABS, airbag, gearbox) are not queried.
 
 ## Google Drive setup (one time, needs a Google Cloud project)
 Google only lets an app read Drive if the app is registered, otherwise sign-in fails with `UnregisteredOnApiConsole`. It is free and takes about 10 minutes, in a browser:

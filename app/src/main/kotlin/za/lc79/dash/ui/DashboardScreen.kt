@@ -94,9 +94,11 @@ fun DashboardScreen(
     updateActions: UpdateActions = UpdateActions(),
     crash: za.lc79.dash.util.CrashSummary = za.lc79.dash.util.CrashSummary(),
     diag: DiagActions = DiagActions(),
+    dtc: za.lc79.dash.data.DtcState = za.lc79.dash.data.DtcState(),
+    dtcActions: DtcActions = DtcActions(),
     startScreen: Int = 0,
 ) {
-    var screen by remember { mutableStateOf(startScreen) }          // 0 dashboard, 1 OBD log, 2 fuel, 3 Wi-Fi, 4 settings, 5 gear calibration, 6 trips, 7 navigation (favourites + holiday), 8 navigation log
+    var screen by remember { mutableStateOf(startScreen) }          // 0 dashboard, 1 OBD log, 2 fuel, 3 Wi-Fi, 4 settings, 5 gear calibration, 6 trips, 7 navigation (favourites + holiday), 8 navigation log, 9 fault codes
     if (screen == 1 && log != null) {
         LogScreen(log, state.engine, onSendRaw, onExportLog) { screen = 0 }
         return
@@ -106,11 +108,15 @@ fun DashboardScreen(
         return
     }
     if (screen == 4) {
-        SettingsScreen(settings, night, canWriteSettings, settingsActions, onFuelCal = { screen = 2 }, onGearCal = { screen = 5 }, onWifi = { screen = 3 }, crash = crash, diag = diag, update = update, updateActions = updateActions, victron = victron, victronLink = state.batteryLink, onSaveVictron = onSaveVictron, places = places, auth = auth, drive = driveActions) { screen = 0 }
+        SettingsScreen(settings, night, canWriteSettings, settingsActions, onFuelCal = { screen = 2 }, onGearCal = { screen = 5 }, onWifi = { screen = 3 }, onFaults = { screen = 9 }, crash = crash, diag = diag, update = update, updateActions = updateActions, victron = victron, victronLink = state.batteryLink, onSaveVictron = onSaveVictron, places = places, auth = auth, drive = driveActions) { screen = 0 }
         return
     }
     if (screen == 7) {
         PlacesScreen(places, placesActions, onOpenMaps = navActions.onOpenMaps, onLog = { screen = 8 }, onSettings = { screen = 4 }) { screen = 0 }
+        return
+    }
+    if (screen == 9) {
+        DtcScreen(dtc, dtcActions) { screen = 0 }
         return
     }
     if (screen == 8 && navLog != null) {
@@ -137,7 +143,7 @@ fun DashboardScreen(
                 Modifier.fillMaxSize().padding(scaledDp(12f)),
                 verticalArrangement = Arrangement.spacedBy(gap),
             ) {
-                TopStrip(state, bt, trip, wifi, onOpenLog = { if (log != null) screen = 1 }, onOpenWifi = { screen = 3 }, onOpenSettings = { screen = 4 }, onToggleTrip = { fuelActions.onTrip(!trip.on) }, updateAvailable = update.available)
+                TopStrip(state, bt, trip, wifi, onOpenLog = { if (log != null) screen = 1 }, onOpenWifi = { screen = 3 }, onOpenSettings = { screen = 4 }, onToggleTrip = { fuelActions.onTrip(!trip.on) }, updateAvailable = update.available, onOpenFaults = { screen = 9 })
                 StatusBanner(state, bt, onBanner)
                 Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
@@ -153,7 +159,7 @@ fun DashboardScreen(
 }
 
 @Composable
-private fun TopStrip(s: DashboardState, bt: BtStatus, trip: TripStatus, wifi: WifiUi, onOpenLog: () -> kotlin.Unit, onOpenWifi: () -> kotlin.Unit, onOpenSettings: () -> kotlin.Unit, onToggleTrip: () -> kotlin.Unit, updateAvailable: Boolean = false) {
+private fun TopStrip(s: DashboardState, bt: BtStatus, trip: TripStatus, wifi: WifiUi, onOpenLog: () -> kotlin.Unit, onOpenWifi: () -> kotlin.Unit, onOpenSettings: () -> kotlin.Unit, onToggleTrip: () -> kotlin.Unit, updateAvailable: Boolean = false, onOpenFaults: () -> kotlin.Unit = {}) {
     val e = s.engine
     val simLabel = when {
         s.engineLink == LinkState.SIM && s.batteryLink == LinkState.SIM -> "SIM"
@@ -187,6 +193,12 @@ private fun TopStrip(s: DashboardState, bt: BtStatus, trip: TripStatus, wifi: Wi
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val recText = if (trip.on) "● REC ${trip.elapsedMs / 60_000}:${"%02d".format(trip.elapsedMs / 1000 % 60)} · ${trip.rows}" else "REC"
+                if (e?.milOn == true) {
+                    Box(Modifier.clickable { onOpenFaults() }.padding(horizontal = scaledDp(6f), vertical = scaledDp(3f))) {
+                        Pill("CHECK ENGINE" + (e.dtcCount?.takeIf { it > 0 }?.let { " $it" } ?: ""), C.Danger)
+                    }
+                    Spacer(Modifier.width(scaledDp(4f)))
+                }
                 Box(Modifier.clickable { onOpenSettings() }.padding(horizontal = scaledDp(6f), vertical = scaledDp(3f))) { Pill(if (updateAvailable) "UPDATE" else "SET", if (updateAvailable) C.Warn else C.Dim) }
                 Spacer(Modifier.width(scaledDp(4f)))
                 // Generous touch target: this is tapped on the move.
