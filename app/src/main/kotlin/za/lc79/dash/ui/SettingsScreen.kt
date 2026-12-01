@@ -123,6 +123,11 @@ fun SettingsScreen(
                         Label("Everything runs and is saved on this device; nothing has to be uploaded.", size = 12f)
                     }
                 }
+                Label(
+                    "Cruiser Dash ${update.current} · free software under the GNU GPL v3.0, with no warranty · source: github.com/l3ok/cruiser-dash · " +
+                        "Toyota and Land Cruiser are Toyota's trademarks; this app is not affiliated with Toyota.",
+                    Modifier.fillMaxWidth(), size = 11f,
+                )
             }
         }
     }
