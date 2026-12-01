@@ -66,3 +66,11 @@ There are none in the repository or in the APK. The Victron MAC and key, the Wi-
 
 ## Layout
 `app/src/main/kotlin/za/lc79/dash`: `data/` (OBD, Victron, fuel, trips, recorder), `nav/` (Maps listener, Drive sync, planner), `settings/`, `wifi/`, `ui/` (Compose screens). `AppGraph` owns every long-running source; `DashService` keeps it alive.
+
+## Licence
+Copyright (C) 2026 l3ok. Cruiser Dash is free software under the **GNU General Public License v3.0** (see `LICENSE`): you may use, change and share it, but any version you distribute must stay open source under the same licence, and comes with no warranty.
+
+- The Toyota and Land Cruiser names and logo belong to Toyota. They are **not** covered by this licence, and this project is not affiliated with or endorsed by Toyota.
+- The Barlow Condensed font (`app/src/main/res/font`) is under its own licence, the SIL Open Font License 1.1.
+- The Android and Compose libraries it uses are Apache 2.0, which is compatible with the GPL v3.
+- It reads data from a car's computer and controls nothing in the vehicle, but do not rely on it for safety; use at your own risk.
