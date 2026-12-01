@@ -35,6 +35,9 @@ class ObdLog(
     val info: StateFlow<String> = _info.asStateFlow()
     private val _victron = MutableStateFlow("")
     val victron: StateFlow<String> = _victron.asStateFlow()
+    private val _modules = MutableStateFlow(ModuleScan())
+    val modules: StateFlow<ModuleScan> = _modules.asStateFlow()
+    fun setModules(s: ModuleScan) { _modules.value = s }
     private val _dtc = MutableStateFlow(DtcState())
     val dtc: StateFlow<DtcState> = _dtc.asStateFlow()
     fun setDtc(s: DtcState) { _dtc.value = s }
@@ -133,6 +136,7 @@ class ObdSession(
             cmd == "!STOP" -> {}
             cmd == "!DTC" -> readDtcs()
             cmd == "!CLEARDTC" -> clearDtcs()
+            cmd == "!MODULES" -> scanModules(manual)
             cmd == "!TRIP1" -> tripStart()
             cmd == "!TRIP0" -> tripStop()
             else -> ex(cmd, 4_000)
@@ -312,16 +316,50 @@ class ObdSession(
         log.add("fault codes: stored=${stored?.joinToString { it.code } ?: "n/a"} pending=${pending?.joinToString { it.code } ?: "n/a"} permanent=${permanent?.joinToString { it.code } ?: "n/a"} mil=${status?.let { it and 0x80 != 0 }}")
     }
 
-    /** Service 04: erases the stored codes and freeze-frame data. Refused while the vehicle is moving. */
+    /** Service 04: erases the stored codes and freeze-frame data (engine ECU only). Allowed while moving; the screen asks for two taps. */
     private suspend fun clearDtcs() {
-        val speed = acc.snapshot(clock()).speedKmh
-        if (speed != null && speed > 3) { log.setDtc(log.dtc.value.copy(busy = false, message = "Stop the vehicle before clearing codes.")); return }
         log.setDtc(log.dtc.value.copy(busy = true, message = "Clearing…"))
         val raw = ex("04", 6_000)
         val ok = Elm.lines(raw).any { it.replace(" ", "").uppercase().startsWith("44") }
         log.add(if (ok) "fault codes cleared" else "! the ECU did not accept the clear request: ${Elm.lines(raw).joinToString(" ")}")
         readDtcs()
-        log.setDtc(log.dtc.value.copy(message = if (ok) "Codes cleared. Permanent codes stay until the fault is really fixed." else "The ECU did not accept the clear request (ignition on, engine off?)."))
+        log.setDtc(log.dtc.value.copy(message = if (ok) "Codes cleared. Permanent codes stay until the fault is really fixed." else "The ECU did not accept the clear request."))
+    }
+
+    /**
+     * Read-only scan of the other control units on the CAN bus. For each possible request address (0x700..0x7F7, response =
+     * request + 8) it sends TesterPresent (3E 00); a unit that answers is then asked for its codes with UDS ReadDTCInformation
+     * (19 02 FF). Nothing is written, no diagnostic session is opened, nothing is cleared.
+     */
+    private suspend fun scanModules(manual: ReceiveChannel<String>) {
+        val ids = (0x700..0x7F7).filter { it and 0x8 == 0 }
+        val found = ArrayList<ModuleResult>()
+        log.setModules(ModuleScan(running = true, progress = "Starting…"))
+        log.addScan("=== MODULE SCAN START (${ids.size} addresses, read-only) ===")
+        var stopped = false
+        for ((n, id) in ids.withIndex()) {
+            if (manual.tryReceive().getOrNull() == "!STOP") { stopped = true; break }
+            if (n % 4 == 0) log.setModules(ModuleScan(running = true, progress = "Checking %03X (%d of %d), found %d".format(id, n + 1, ids.size, found.size), modules = found.toList()))
+            val hex = "%03X".format(id)
+            if (Elm.classify(ex("ATSH$hex", 1_000)) != Elm.Kind.OK) continue
+            val r = ex("3E00", 700)
+            val answered = Elm.classify(r) == Elm.Kind.OK &&
+                Elm.lines(r).map { it.replace(" ", "").uppercase() }.any { it.startsWith("7E") || it.startsWith("7F") }
+            if (!answered) continue
+            val d = ex("1902FF", 4_000)
+            val data = if (Elm.classify(d) == Elm.Kind.OK) Elm.positive(d, "5902") else null
+            val nrc = Elm.negative(d)
+            val res = when {
+                data != null -> ModuleResult(id, id + 8, Dtcs.moduleName(id), Dtcs.parseUds(data), "")
+                nrc != null -> ModuleResult(id, id + 8, Dtcs.moduleName(id), null, "answers, but cannot be read this way (code $nrc)")
+                else -> ModuleResult(id, id + 8, Dtcs.moduleName(id), null, "answers, no readable fault list")
+            }
+            found += res
+            log.addScan("MODULE %03X -> %03X: %s".format(id, id + 8, res.dtcs?.joinToString { it.label + "/" + "%02X".format(it.status) }?.ifEmpty { "no codes" } ?: res.note))
+        }
+        ex(if (tripOn && enhancedOk) "ATSH7E0" else "ATSH7DF", 1_500)       // restore the normal request address
+        log.addScan("=== MODULE SCAN DONE: ${found.size} modules${if (stopped) " (stopped)" else ""} ===")
+        log.setModules(ModuleScan(running = false, progress = if (stopped) "Stopped" else "Done", modules = found.toList(), finished = true))
     }
 
     private suspend fun hardwareInit() {

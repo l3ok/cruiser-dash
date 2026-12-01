@@ -95,6 +95,15 @@ class AppGraph(private val app: DashApp) {
     val history = History()
     val recorder = DataRecorder(File(app.getExternalFilesDir(null) ?: app.filesDir, "rec"))
 
+    private val filesBase = app.getExternalFilesDir(null) ?: app.filesDir
+    val recUploader = za.lc79.dash.nav.RecordingUploader(
+        listOf(
+            za.lc79.dash.nav.RecordingUploader.Source(File(filesBase, "rec"), "rec-", "recordings"),
+            za.lc79.dash.nav.RecordingUploader.Source(filesBase, "trip-", "trips"),
+        ),
+        planner, kv("places"),
+    )
+
     private val _night = MutableStateFlow(false)
     val night: StateFlow<Boolean> = _night.asStateFlow()
     private val decider = DayNightDecider()
@@ -197,8 +206,10 @@ class AppGraph(private val app: DashApp) {
         rebindNavListener()
         delay(20_000)
         var n = 0
+        var recTick = 0
         while (true) {
             if (n++ % 15 == 0) {
+                if (recTick++ % 20 == 0) runCatching { recUploader.run(force = false) }       // every 10 minutes
                 rebindNavListener()
                 // a crash record that has not been uploaded yet goes to the Drive log folder by itself
                 za.lc79.dash.util.CrashLog.text().takeIf { it.isNotBlank() }?.let {

@@ -118,7 +118,7 @@ class DtcSessionTest {
         assertTrue(fake.sent.lastIndexOf("03") > fake.sent.indexOf("04"))     // re-read after the clear
     }
 
-    @Test fun refusesToClearWhileMoving() = runTest {
+    @Test fun clearingIsAllowedWhileMoving() = runTest {
         val log = ObdLog()
         val fake = DtcFakeElm { c -> if (c == "010D1") "41 0D 50 \r\r>" else car(c) }       // 80 km/h
         val manual = Channel<String>(Channel.UNLIMITED)
@@ -128,7 +128,51 @@ class DtcSessionTest {
         manual.trySend("!CLEARDTC")
         advanceTimeBy(1_000)
         job.cancel()
-        assertTrue("04" !in fake.sent)
-        assertTrue(log.dtc.value.message.contains("Stop the vehicle"))
+        assertTrue("04" in fake.sent)
+        assertTrue(log.dtc.value.message.startsWith("Codes cleared"))
+    }
+
+    @Test fun moduleScanFindsUnitsAndReadsTheirCodesWithoutWritingAnything() = runTest {
+        var header = "7DF"
+        val log = ObdLog()
+        val fake = DtcFakeElm { c ->
+            when {
+                c.startsWith("ATSH") -> { header = c.removePrefix("ATSH"); "OK\r\r>" }
+                c == "3E00" -> if (header == "7B0" || header == "7C0") "7E 00 \r\r>" else "NO DATA\r\r>"
+                c == "1902FF" -> when (header) {
+                    "7B0" -> "59 02 FF 41 23 01 09 \r\r>"
+                    "7C0" -> "7F 19 12 \r\r>"
+                    else -> "NO DATA\r\r>"
+                }
+                else -> car(c)
+            }
+        }
+        val manual = Channel<String>(Channel.UNLIMITED)
+        val s = ObdSession(fake, log, EngineAccumulator(clock = { testScheduler.currentTime }), { testScheduler.currentTime }, {}, {})
+        val job = launch { s.run(manual) }
+        advanceTimeBy(500)
+        manual.trySend("!MODULES")
+        advanceTimeBy(5_000)
+        job.cancel()
+        val m = log.modules.value
+        assertTrue(m.finished); assertTrue(!m.running)
+        assertEquals(listOf(0x7B0, 0x7C0), m.modules.map { it.request })
+        assertEquals("C0123-01", m.modules[0].dtcs!!.single().label)
+        assertTrue(m.modules[0].dtcs!!.single().active && m.modules[0].dtcs!!.single().confirmed)
+        assertEquals(null, m.modules[1].dtcs)                       // answers 7F 19 12: cannot be read this way
+        assertTrue(m.modules[1].note.contains("12"))
+        // read-only: only TesterPresent, ReadDTCInformation and header changes were sent while scanning
+        assertTrue(fake.sent.none { it.startsWith("04") || it.startsWith("14") || it.startsWith("10") || it.startsWith("2E") || it.startsWith("31") })
+        assertTrue(fake.sent.last() == "ATSH7DF" || fake.sent.last().startsWith("01"))     // the normal request address is restored
+    }
+
+    @Test fun udsReplyDecoding() {
+        val l = Dtcs.parseUds("FF" + "41230109" + "0A15F02F")
+        assertEquals(2, l.size)
+        assertEquals("C0123", l[0].code); assertEquals(0x01, l[0].failureType); assertEquals(0x09, l[0].status)
+        assertEquals("P0A15-F0", l[1].label); assertEquals(0x2F, l[1].status)
+        assertTrue(l[0].active && l[0].confirmed)
+        assertEquals(emptyList<Any>(), Dtcs.parseUds("FF"))
+        assertEquals(emptyList<Any>(), Dtcs.parseUds("FF00000000"))     // an all-zero entry is padding, not a code
     }
 }

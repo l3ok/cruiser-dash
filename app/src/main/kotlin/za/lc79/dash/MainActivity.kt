@@ -71,6 +71,7 @@ class MainActivity : ComponentActivity() {
             val navListening = vm.nav.listener.collectAsStateWithLifecycle().value
             val places = vm.places.collectAsStateWithLifecycle().value
             val victron = vm.victronConfig.collectAsStateWithLifecycle().value
+            val modulesUi = vm.obdLog.modules.collectAsStateWithLifecycle().value
             val dtcUi = vm.obdLog.dtc.collectAsStateWithLifecycle().value
             val crashUi = vm.crash.collectAsStateWithLifecycle().value
             val updateUi = vm.update.collectAsStateWithLifecycle().value
@@ -114,11 +115,12 @@ class MainActivity : ComponentActivity() {
                     onCount = vm::setGearCount, onReset = vm::resetGears,
                 ),
                 places = places, placesActions = pa, auth = authUi,
-                dtc = dtcUi, dtcActions = DtcActions(onRead = { vm.sendRaw("!DTC") }, onClear = { vm.sendRaw("!CLEARDTC") }),
+                dtc = dtcUi, modules = modulesUi,
+                dtcActions = DtcActions(onRead = { vm.sendRaw("!DTC") }, onClear = { vm.sendRaw("!CLEARDTC") }, onScanModules = { vm.sendRaw("!MODULES") }, onStopScan = { vm.sendRaw("!STOP") }),
                 crash = crashUi, diag = DiagActions(onExport = vm::exportCrashes, onClear = vm::clearCrashes),
                 update = updateUi, updateActions = UpdateActions(onCheck = vm::checkUpdate, onDownload = vm::downloadUpdate, onInstall = ::installUpdate), victron = victron, onSaveVictron = vm::saveVictron,
                 driveActions = DriveActions(
-                    onSave = { f, t, l -> vm.planner.setFolders(f, t, l); vm.syncPlaces() }, onToggleUpload = vm.planner::setUploadLogs, onSignIn = ::signInDrive,
+                    onSave = { f, t, l -> vm.planner.setFolders(f, t, l); vm.syncPlaces() }, onToggleUpload = vm.planner::setUploadLogs, onToggleRecordings = vm.planner::setUploadRecordings, onUploadRecordingsNow = vm::uploadRecordingsNow, onSignIn = ::signInDrive,
                     onCycle = ::chooseGoogleAccount, onSync = vm::syncPlaces,
                 ),
             )

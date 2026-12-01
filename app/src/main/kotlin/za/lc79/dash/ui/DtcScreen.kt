@@ -28,6 +28,8 @@ import za.lc79.dash.data.DtcState
 class DtcActions(
     val onRead: () -> kotlin.Unit = {},
     val onClear: () -> kotlin.Unit = {},
+    val onScanModules: () -> kotlin.Unit = {},
+    val onStopScan: () -> kotlin.Unit = {},
 )
 
 @Composable
@@ -55,7 +57,7 @@ private fun CodeList(title: String, hint: String, codes: List<Dtc>?) {
 
 /** Reads the check-engine status and fault codes from the engine ECU, and clears them (two taps, only when stopped). */
 @Composable
-fun DtcScreen(s: DtcState, a: DtcActions, onClose: () -> kotlin.Unit) {
+fun DtcScreen(s: DtcState, a: DtcActions, modules: za.lc79.dash.data.ModuleScan = za.lc79.dash.data.ModuleScan(), onClose: () -> kotlin.Unit) {
     BoxWithConstraints(Modifier.fillMaxSize().background(C.Bg)) {
         val scale = minOf(maxWidth.value / 960f, maxHeight.value / 540f)
         CompositionLocalProvider(LocalScale provides scale) {
@@ -88,13 +90,45 @@ fun DtcScreen(s: DtcState, a: DtcActions, onClose: () -> kotlin.Unit) {
                             Label("STORED CODES COUNTED BY THE ECU  ${s.count ?: "?"}", size = 13f)
                         }
                         if (s.message.isNotEmpty()) Label(s.message, size = 13f, color = C.Warn)
-                        Label("Clearing erases the codes and freeze-frame data and resets the emissions readiness checks. Fix the cause first, or the light comes back. Permanent codes cannot be cleared.", size = 11f)
+                        Label("Clearing (engine ECU only) erases the codes and freeze-frame data and resets the emissions readiness checks. It also works while driving, but read the codes first: the freeze-frame data shows what the engine was doing when the fault happened. Fix the cause or the light comes back. Permanent codes cannot be cleared.", size = 11f)
                     }
                 }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
                     CodeList("STORED", "the codes behind the light", s.stored)
                     CodeList("PENDING", "seen once, not confirmed yet", s.pending)
                     CodeList("PERMANENT", "stay until the fault is fixed", s.permanent)
+                    ModulesCard(modules, a)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModulesCard(m: za.lc79.dash.data.ModuleScan, a: DtcActions) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(scaledDp(6f))) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Label("OTHER CONTROL UNITS", size = 14f, color = C.Text)
+                Spacer(Modifier.width(scaledDp(10f)))
+                Label("read-only: finds the units on the CAN bus and lists their codes. Nothing is changed or cleared.", Modifier.weight(1f), size = 11f)
+                if (m.running) Button("STOP") { a.onStopScan() } else Button("SCAN MODULES") { a.onScanModules() }
+            }
+            if (m.progress.isNotEmpty()) Label(m.progress, size = 12f, color = if (m.running) C.Warn else C.Dim)
+            if (m.finished && m.modules.isEmpty()) Label("No other control unit answered.", size = 13f)
+            m.modules.forEach { r ->
+                Column {
+                    Label("%03X → %03X   ${r.name}".format(r.request, r.response), size = 13f, color = C.Text)
+                    when {
+                        r.dtcs == null -> Label(r.note, size = 12f)
+                        r.dtcs.isEmpty() -> Label("No codes", size = 13f, color = C.Ok)
+                        else -> r.dtcs.forEach { d ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Num(d.label, 20f, C.Warn, Modifier.width(scaledDp(150f)))
+                                Label((if (d.active) "active now" else "stored") + if (d.confirmed) ", confirmed" else "", Modifier.weight(1f), size = 12f)
+                            }
+                        }
+                    }
                 }
             }
         }

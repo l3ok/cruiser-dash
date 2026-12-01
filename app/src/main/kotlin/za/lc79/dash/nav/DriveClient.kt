@@ -27,8 +27,8 @@ interface DriveSource {
     /** Files (not sub-folders) directly inside the Drive folder at [path], e.g. "cruiser/favs", sorted by name. */
     suspend fun list(path: String): List<DriveFile>
     suspend fun read(f: DriveFile): String
-    /** Uploads [content] as a file called [name] into the Drive folder [path] (created if needed); returns the file name. */
-    suspend fun upload(path: String, name: String, mime: String, content: ByteArray): String
+    /** Uploads [content] as a file called [name] into the Drive folder [path] (created if needed); with [replace] an existing file of that name is overwritten. Returns the file name. */
+    suspend fun upload(path: String, name: String, mime: String, content: ByteArray, replace: Boolean = false): String
     /** True once the user has signed in, so background syncs can run without asking. */
     fun autoSyncAllowed(): Boolean
 }
@@ -167,14 +167,19 @@ class GoogleDrive(private val auth: DriveAuth, private val log: EventLog) : Driv
         },
     )
 
-    private suspend fun post(url: String, contentType: String, body: ByteArray): String {
+    private suspend fun post(url: String, contentType: String, body: ByteArray, extra: Map<String, String> = emptyMap()): String {
         var t = auth.token()
-        try { return httpPost(url, mapOf("Authorization" to "Bearer $t"), contentType, body) }
+        try { return httpPost(url, mapOf("Authorization" to "Bearer $t") + extra, contentType, body) }
         catch (e: HttpStatusException) {
             if (e.code != 401) throw DriveException(if (e.code == 403) "Drive refused (${e.message})" else e.message ?: "HTTP ${e.code}")
             auth.invalidate(t); t = auth.token()
-            return httpPost(url, mapOf("Authorization" to "Bearer $t"), contentType, body)
+            return httpPost(url, mapOf("Authorization" to "Bearer $t") + extra, contentType, body)
         }
+    }
+
+    private suspend fun findFile(parent: String, name: String): String? {
+        val q = "name='${esc(name)}' and '$parent' in parents and trashed=false"
+        return DriveJson.files(get("$api?q=${enc(q)}&fields=${enc("files(id,name)")}&pageSize=2")).firstOrNull()?.id
     }
 
     /** Finds or creates each folder of [path] (only folders this app made are visible to it) and returns the last one's id. */
@@ -193,8 +198,13 @@ class GoogleDrive(private val auth: DriveAuth, private val log: EventLog) : Driv
         return parent
     }
 
-    override suspend fun upload(path: String, name: String, mime: String, content: ByteArray): String {
+    override suspend fun upload(path: String, name: String, mime: String, content: ByteArray, replace: Boolean): String {
         val parent = ensureFolder(path)
+        if (replace) findFile(parent, name)?.let { id ->
+            post("https://www.googleapis.com/upload/drive/v3/files/$id?uploadType=media&fields=id,name", mime, content, mapOf("X-HTTP-Method-Override" to "PATCH"))
+            log.add("updated $name in Drive/$path")
+            return name
+        }
         val boundary = "cruiser" + System.nanoTime()
         val meta = JSONObject().put("name", name).put("parents", org.json.JSONArray().put(parent)).toString()
         val head = "--$boundary\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n$meta\r\n--$boundary\r\nContent-Type: $mime\r\n\r\n"

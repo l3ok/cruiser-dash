@@ -19,6 +19,8 @@ import za.lc79.dash.nav.PlacesUi
 class DriveActions(
     val onSave: (String, String, String) -> kotlin.Unit = { _, _, _ -> },
     val onToggleUpload: (Boolean) -> kotlin.Unit = {},
+    val onToggleRecordings: (Boolean) -> kotlin.Unit = {},
+    val onUploadRecordingsNow: () -> kotlin.Unit = {},
     val onSignIn: () -> kotlin.Unit = {},
     val onCycle: () -> kotlin.Unit = {},
     val onSync: () -> kotlin.Unit = {},
@@ -61,6 +63,17 @@ fun DriveCard(places: PlacesUi, auth: AuthUi, a: DriveActions) {
                 Toggle("UPLOAD TO THE LOGS FOLDER", places.uploadLogs) { a.onToggleUpload(it) }
                 Spacer(Modifier.width(scaledDp(10f)))
                 Label("Exports still also save to Downloads. The app only sees folders it created itself.", Modifier.weight(1f), size = 11f)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Label("RECORDINGS", Modifier.width(scaledDp(110f)), size = 12f)
+                Toggle("AUTO-UPLOAD", places.uploadRecordings) { a.onToggleRecordings(it) }
+                Spacer(Modifier.width(scaledDp(10f)))
+                Button("UPLOAD NOW") { a.onUploadRecordingsNow() }
+                Spacer(Modifier.width(scaledDp(10f)))
+                Label(
+                    places.recStatus.ifEmpty { "The daily graph recordings and trip files, sent when finished (a few MB a day)." },
+                    Modifier.weight(1f), size = 11f,
+                )
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Button(if (places.syncing) "SYNCING…" else "SAVE & SYNC") { a.onSave(fav, trip, logs) }

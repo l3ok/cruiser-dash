@@ -74,6 +74,8 @@ data class PlacesUi(
     val tripPath: String = "cruiser/trips",
     val logPath: String = "cruiser/logs",
     val uploadLogs: Boolean = true,
+    val uploadRecordings: Boolean = true,
+    val recStatus: String = "",
     val dest: Dest? = null,
     val prompt: ArrivalPrompt? = null,
     val syncing: Boolean = false,
@@ -120,7 +122,7 @@ class NavPlanner(
             favourites = PlaceFile.parse(kv.get("favText") ?: ""), favStatus = kv.get("favStatus") ?: "",
             trips = trips, tripName = name, tripNext = kv.get("hp:$name")?.toIntOrNull() ?: 0, tripStatus = kv.get("tripStatus") ?: "",
             favPath = kv.get("favPath") ?: "cruiser/favs", tripPath = kv.get("tripPath") ?: "cruiser/trips",
-            logPath = kv.get("logPath") ?: "cruiser/logs", uploadLogs = kv.get("uploadLogs") != "0", dest = d,
+            logPath = kv.get("logPath") ?: "cruiser/logs", uploadLogs = kv.get("uploadLogs") != "0", uploadRecordings = kv.get("uploadRec") != "0", recStatus = kv.get("recStatus") ?: "", dest = d,
         )
         lastOk = kv.get("lastOk")?.toLongOrNull() ?: 0L
     }
@@ -141,6 +143,18 @@ class NavPlanner(
     }
 
     fun setUploadLogs(on: Boolean) { kv.put("uploadLogs", if (on) "1" else "0"); _ui.value = _ui.value.copy(uploadLogs = on) }
+
+    fun setUploadRecordings(on: Boolean) { kv.put("uploadRec", if (on) "1" else "0"); _ui.value = _ui.value.copy(uploadRecordings = on) }
+    fun setRecStatus(s: String) { kv.put("recStatus", s); _ui.value = _ui.value.copy(recStatus = s) }
+    fun signedIn() = drive.autoSyncAllowed()
+    fun recordingsOn() = _ui.value.uploadRecordings && drive.autoSyncAllowed()
+
+    /** Uploads a file into a sub-folder of the log folder (overwriting a file of the same name); returns a message for the screen. */
+    suspend fun uploadTo(sub: String, name: String, mime: String, bytes: ByteArray, replace: Boolean): String {
+        val path = _ui.value.logPath + "/" + sub
+        return try { drive.upload(path, name, mime, bytes, replace); "Uploaded to Drive: $path/$name" }
+        catch (e: Exception) { log.add("! upload of $name failed: ${e.message}"); "Drive upload failed: ${e.message ?: e.javaClass.simpleName}" }
+    }
 
     /** Exported logs go to Drive only when switched on and the user has signed in. */
     fun canUpload() = _ui.value.uploadLogs && drive.autoSyncAllowed()

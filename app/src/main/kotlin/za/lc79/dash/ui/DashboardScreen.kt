@@ -95,6 +95,7 @@ fun DashboardScreen(
     crash: za.lc79.dash.util.CrashSummary = za.lc79.dash.util.CrashSummary(),
     diag: DiagActions = DiagActions(),
     dtc: za.lc79.dash.data.DtcState = za.lc79.dash.data.DtcState(),
+    modules: za.lc79.dash.data.ModuleScan = za.lc79.dash.data.ModuleScan(),
     dtcActions: DtcActions = DtcActions(),
     startScreen: Int = 0,
 ) {
@@ -116,7 +117,7 @@ fun DashboardScreen(
         return
     }
     if (screen == 9) {
-        DtcScreen(dtc, dtcActions) { screen = 0 }
+        DtcScreen(dtc, dtcActions, modules) { screen = 0 }
         return
     }
     if (screen == 8 && navLog != null) {

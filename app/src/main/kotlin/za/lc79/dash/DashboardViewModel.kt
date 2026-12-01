@@ -34,6 +34,7 @@ class DashboardViewModel(private val app: Application) : AndroidViewModel(app) {
     val places get() = graph.planner.ui
     val auth get() = graph.auth
     val crash get() = za.lc79.dash.util.CrashLog.state
+    fun uploadRecordingsNow() { graph.scope.launch { val m = graph.recUploader.run(force = true).ifEmpty { "Sign in to Google Drive first (Settings > Google Drive)." }; toast(m) } }
     fun clearCrashes() = za.lc79.dash.util.CrashLog.clear()
     fun exportCrashes(): String? {
         val name = "cruiser-crash-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".txt"

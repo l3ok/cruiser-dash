@@ -61,7 +61,7 @@ class PlacesTest {
         override suspend fun read(f: DriveFile): String = folders.values.firstNotNullOf { it[f.id] }
         override fun autoSyncAllowed() = signedIn
         val uploads = ArrayList<Triple<String, String, Int>>()
-        override suspend fun upload(path: String, name: String, mime: String, content: ByteArray): String {
+        override suspend fun upload(path: String, name: String, mime: String, content: ByteArray, replace: Boolean): String {
             fail?.let { throw DriveException(it) }
             uploads += Triple(path, name, content.size); return name
         }

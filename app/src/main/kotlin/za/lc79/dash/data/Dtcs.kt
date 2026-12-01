@@ -14,6 +14,24 @@ data class DtcState(
     val message: String = "",
 )
 
+/** A code from a UDS "read DTC" reply (other control units): the code, its failure-type byte and the status byte. */
+data class UdsDtc(val code: String, val failureType: Int, val status: Int) {
+    val label get() = "$code-%02X".format(failureType)
+    /** Status bit 0 = the fault is active now, bit 3 = confirmed. */
+    val active get() = status and 0x01 != 0
+    val confirmed get() = status and 0x08 != 0
+}
+
+/** One control unit that answered the module scan. [dtcs] is null when it does not support being read this way. */
+data class ModuleResult(val request: Int, val response: Int, val name: String, val dtcs: List<UdsDtc>?, val note: String)
+
+data class ModuleScan(
+    val running: Boolean = false,
+    val progress: String = "",
+    val modules: List<ModuleResult> = emptyList(),
+    val finished: Boolean = false,
+)
+
 /** Diagnostic trouble codes: decoding of the replies to services 03 / 07 / 0A, and plain-language names for the common ones. */
 object Dtcs {
     /**
@@ -39,6 +57,23 @@ object Dtcs {
             body.chunked(2).filter { it.size == 2 }.forEach { (a, b) -> if (a != 0 || b != 0) out += code(a, b) }
         }
         return if (found) out.toList() else null
+    }
+
+    /** Codes in the data after "59 02" of a UDS reply (availability mask, then 4 bytes per code: 3 code bytes + status). */
+    fun parseUds(hexAfterPrefix: String): List<UdsDtc> {
+        val h = hexAfterPrefix.filter { it in '0'..'9' || it in 'A'..'F' || it in 'a'..'f' }
+        val bytes = h.chunked(2).filter { it.length == 2 }.map { it.toInt(16) }.drop(1)      // first byte: status availability mask
+        return bytes.chunked(4).filter { it.size == 4 && !(it[0] == 0 && it[1] == 0 && it[2] == 0) }
+            .map { UdsDtc(code(it[0], it[1]), it[2], it[3]) }
+    }
+
+    /** Typical Toyota assignments only; anything else is just reported by its address. */
+    fun moduleName(request: Int): String = when (request) {
+        0x7E0 -> "Engine (typical)"
+        0x7E1 -> "Transmission (typical)"
+        0x7B0 -> "ABS / skid control (typical)"
+        0x7C0 -> "Instrument cluster (typical)"
+        else -> "Control unit"
     }
 
     /** Two bytes -> "P0133": system letter, then three digits (SAE J2012). */
