@@ -69,7 +69,7 @@ data class MediaActions(
     val onPlayPause: () -> kotlin.Unit = {}, val onNext: () -> kotlin.Unit = {}, val onPrev: () -> kotlin.Unit = {},
     val onSeek: (Long) -> kotlin.Unit = {}, val onQueueItem: (Int) -> kotlin.Unit = {},
     val onSwitch: (MediaSrc) -> String? = { null }, val onAllowAccess: () -> kotlin.Unit = {},
-    val onOpenRadio: () -> kotlin.Unit = {}, val onProbe: () -> kotlin.Unit = {},
+    val onOpenRadio: () -> kotlin.Unit = {}, val onProbe: () -> kotlin.Unit = {}, val onExportTuner: () -> kotlin.Unit = {},
     val onTuneSearch: (String) -> kotlin.Unit = {}, val onPlayStation: (Station) -> kotlin.Unit = {}, val onToggleFav: (Station) -> kotlin.Unit = {},
     val onStopStream: () -> kotlin.Unit = {},
     val onSpClient: (String) -> kotlin.Unit = {}, val onSpLoginUrl: () -> String? = { null }, val onSpRedirect: (String) -> Boolean = { false },
@@ -283,6 +283,7 @@ private fun RadioTab(now: NowPlaying, radio: RadioUi, a: MediaActions) {
                 Row(horizontalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
                     if (radio.tunerPkg != null) Button("OPEN TUNER", a.onOpenRadio)
                     Button("PROBE", a.onProbe)
+                    Button("EXPORT TUNER FILES", a.onExportTuner)
                 }
                 Label("Android has no standard FM tuner interface, so station scanning with names is wired per head unit. PROBE records what this radio's tuner app offers and uploads it to Drive. If the tuner app publishes its stations as a queue, they are listed below.", size = 12f)
                 if (radio.message.isNotBlank()) Label(radio.message, size = 12f, color = C.Warn)

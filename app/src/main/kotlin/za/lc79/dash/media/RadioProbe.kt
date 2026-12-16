@@ -61,6 +61,7 @@ object RadioProbe {
             val n = try { java.io.File(d).list()?.filter { f -> f.lowercase().let { "tw" in it.take(4) || "radio" in it || "fmr" in it || "tuner" in it } }?.sorted() } catch (_: Throwable) { null }
             sb.appendLine("  $d: ${n?.joinToString(" ") ?: "unreadable"}")
         }
+        sb.appendLine("  TW packages: ${twPackages(c).joinToString(" ")}")
         sb.appendLine()
         sb.appendLine("media sessions:")
         val ss = hub?.sessions().orEmpty()
@@ -71,4 +72,24 @@ object RadioProbe {
         }
         return sb.toString()
     }
+
+    /** Files worth reverse engineering to learn how the tuner is driven: the tuner app's APK(s) and TW framework jars. */
+    fun exportableFiles(c: Context): List<java.io.File> {
+        val out = ArrayList<java.io.File>()
+        val pkg = findTuner(c)
+        if (pkg != null) {
+            try {
+                val ai = c.packageManager.getApplicationInfo(pkg, 0)
+                out += java.io.File(ai.sourceDir)
+                ai.splitSourceDirs?.forEach { out += java.io.File(it) }
+            } catch (_: Exception) {}
+        }
+        try {
+            java.io.File("/system/framework").listFiles()?.filter { f -> f.isFile && f.name.lowercase().let { n -> n.startsWith("tw") || "twutil" in n || n.contains("john") } }?.let { out += it }
+        } catch (_: Throwable) {}
+        return out.filter { it.canRead() && it.length() in 1..80_000_000L }
+    }
+
+    /** Names of every installed com.tw.* / android.tw.* package (the TW head-unit stack). */
+    fun twPackages(c: Context): List<String> = installed(c).map { it.packageName }.filter { it.startsWith("com.tw.") || it.startsWith("android.tw") || it.startsWith("com.flyview") }.sorted()
 }

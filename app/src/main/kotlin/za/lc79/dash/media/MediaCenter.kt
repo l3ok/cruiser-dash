@@ -19,7 +19,7 @@ data class SpotifyUi(
 data class RadioUi(val tunerPkg: String? = null, val report: String = "", val message: String = "")
 
 /** Everything behind the main-page strip and the MEDIA screen: what is playing, TuneIn, Spotify and the device radio. */
-class MediaCenter(private val app: Context, private val scope: CoroutineScope, private val kv: KeyValues, private val tuneKv: KeyValues, spKv: KeyValues, private val uploadReport: suspend (String) -> Unit = {}) {
+class MediaCenter(private val app: Context, private val scope: CoroutineScope, private val kv: KeyValues, private val tuneKv: KeyValues, spKv: KeyValues, private val uploadReport: suspend (String) -> Unit = {}, private val uploadFile: suspend (String, ByteArray) -> String? = { _, _ -> null }) {
     private var tunerPkg: String? = null
     val hub = MediaHub(app, { pkg -> classify(pkg) })
     val stream = StreamPlayer(app, scope, onPlaying = { hub.preferPkg = app.packageName; scope.launch { hub.pauseOthers(app.packageName) } })
@@ -87,6 +87,28 @@ class MediaCenter(private val app: Context, private val scope: CoroutineScope, p
             val r = RadioProbe.report(app, hub)
             _radio.value = RadioUi(tunerPkg, r, "Probe done. Uploaded to Drive if signed in.")
             runCatching { uploadReport(r) }
+        }
+    }
+
+    /** Copies the tuner app's APK and the TW framework jars to Drive (in 4 MB parts: Drive's simple upload is limited). */
+    fun exportTunerFiles() {
+        _radio.value = _radio.value.copy(message = "Collecting tuner files…")
+        scope.launch {
+            val files = RadioProbe.exportableFiles(app)
+            if (files.isEmpty()) { _radio.value = _radio.value.copy(message = "No readable tuner files found."); return@launch }
+            var parts = 0; var failed = 0
+            for (f in files) {
+                val bytes = try { f.readBytes() } catch (e: Exception) { failed++; continue }
+                val chunk = 4 * 1024 * 1024
+                val n = (bytes.size + chunk - 1) / chunk
+                for (i in 0 until n) {
+                    val name = "tuner-${f.parentFile?.name.orEmpty()}-${f.name}" + if (n > 1) ".part%02d".format(i + 1) else ""
+                    val r = uploadFile(name, bytes.copyOfRange(i * chunk, minOf(bytes.size, (i + 1) * chunk)))
+                    if (r == null || !r.startsWith("Uploaded")) failed++ else parts++
+                    _radio.value = _radio.value.copy(message = "Uploaded $parts file parts…")
+                }
+            }
+            _radio.value = _radio.value.copy(message = "Done: ${files.size} files, $parts parts uploaded" + if (failed > 0) ", $failed failed (sign in to Drive in Settings?)" else ".")
         }
     }
 

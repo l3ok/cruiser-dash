@@ -88,10 +88,14 @@ class AppGraph(private val app: DashApp) {
         launch = { launchMapsNavigation(it) }, toFront = { bringToFront() },
     )
 
-    val media = za.lc79.dash.media.MediaCenter(app, scope, kv("media"), kv("tunein"), kv("spotify")) { report ->
-        val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(java.util.Date())
-        planner.uploadOnce("radio-probe", "cruiser-radio-probe-$stamp.txt", "text/plain", report.toByteArray())
-    }
+    val media = za.lc79.dash.media.MediaCenter(
+        app, scope, kv("media"), kv("tunein"), kv("spotify"),
+        uploadReport = { report ->
+            val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(java.util.Date())
+            planner.uploadOnce("radio-probe", "cruiser-radio-probe-$stamp.txt", "text/plain", report.toByteArray())
+        },
+        uploadFile = { name, bytes -> planner.uploadOnce("tuner:$name", name, "application/octet-stream", bytes) },
+    )
 
     val state: StateFlow<DashboardState> =
         combine(obd.engine, obd.link, victron.battery, victron.link) { e, el, b, bl ->

@@ -95,7 +95,7 @@ class MainActivity : ComponentActivity() {
                 },
                 onNext = mc.hub::next, onPrev = mc.hub::prev, onSeek = mc.hub::seek, onQueueItem = mc.hub::playQueueItem,
                 onSwitch = mc::switchTo, onAllowAccess = ::openNavAccessSettings,
-                onOpenRadio = { mc.openRadioApp() }, onProbe = mc::probe,
+                onOpenRadio = { mc.openRadioApp() }, onProbe = mc::probe, onExportTuner = mc::exportTunerFiles,
                 onTuneSearch = mc::tuneSearch, onPlayStation = mc::playStation, onToggleFav = mc::toggleFavourite, onStopStream = mc.stream::stop,
                 onSpClient = mc::spSetClient, onSpLoginUrl = mc::spLoginUrl, onSpRedirect = mc::spOnRedirect,
                 onSpLogout = mc::spLogout, onSpSearch = mc::spSearch, onSpPlaylists = mc::spPlaylists,
