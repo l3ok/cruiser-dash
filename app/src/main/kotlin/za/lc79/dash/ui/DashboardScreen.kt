@@ -107,11 +107,12 @@ fun DashboardScreen(
     spotifyUi: za.lc79.dash.media.SpotifyUi = za.lc79.dash.media.SpotifyUi(),
     radioUi: za.lc79.dash.media.RadioUi = za.lc79.dash.media.RadioUi(),
     mediaActions: MediaActions = MediaActions(),
+    twUi: za.lc79.dash.media.TwUi = za.lc79.dash.media.TwUi(),
     startScreen: Int = 0,
 ) {
     var screen by remember { mutableStateOf(startScreen) }          // 10 media, 0 dashboard, 1 OBD log, 2 fuel, 3 Wi-Fi, 4 settings, 5 gear calibration, 6 trips, 7 navigation (favourites + holiday), 8 navigation log, 9 fault codes
     if (screen == 10) {
-        MediaScreen(mediaNow, mediaSelected, tuneUi, streamUi, spotifyUi, radioUi, mediaActions) { screen = 0 }
+        MediaScreen(mediaNow, mediaSelected, tuneUi, streamUi, spotifyUi, radioUi, mediaActions, twUi) { screen = 0 }
         return
     }
     if (screen == 1 && log != null) {
@@ -167,7 +168,7 @@ fun DashboardScreen(
                         BatteryCard(state.battery, Modifier.weight(0.9f).fillMaxWidth())
                     }
                     EngineColumn(state.engine, history, Modifier.weight(1f).fillMaxHeight()) {
-                        MediaStrip(mediaNow, mediaSelected, mediaActions, Modifier.fillMaxWidth().height(scaledDp(MEDIA_STRIP_DP))) { screen = 10 }
+                        MediaStrip(mediaNow, mediaSelected, mediaActions, Modifier.fillMaxWidth().height(scaledDp(MEDIA_STRIP_DP)), twUi) { screen = 10 }
                     }
                 }
             }

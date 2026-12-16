@@ -86,6 +86,7 @@ class MainActivity : ComponentActivity() {
             val spUi = vm.media.sp.collectAsStateWithLifecycle().value
             val radioUi = vm.media.radio.collectAsStateWithLifecycle().value
             val mc = vm.media
+            val twUi = mc.tw.ui.collectAsStateWithLifecycle().value
             val mediaActions = za.lc79.dash.ui.MediaActions(
                 onPlayPause = {
                     // our own TuneIn player answers directly; everything else goes through its media session
@@ -95,7 +96,9 @@ class MainActivity : ComponentActivity() {
                 },
                 onNext = mc.hub::next, onPrev = mc.hub::prev, onSeek = mc.hub::seek, onQueueItem = mc.hub::playQueueItem,
                 onSwitch = mc::switchTo, onAllowAccess = ::openNavAccessSettings,
-                onOpenRadio = { mc.openRadioApp() }, onProbe = mc::probe, onOpenUrl = ::openInBrowser, onExportTuner = mc::exportTunerFiles,
+                onOpenRadio = { mc.openRadioApp() }, onProbe = mc::probe,
+                onTwShown = mc::radioShown, onTwSeek = mc.tw::seek, onTwStep = mc.tw::step, onTwBand = mc.tw::setBand, onTwTune = mc.tw::tune,
+                onTwPreset = mc.tw::preset, onTwScan = mc.tw::scan, onTwStopScan = mc.tw::stopScan, onTwAuto = mc.tw::autoStore, onTwOff = mc.tw::off, onTwResume = mc.tw::resume, onOpenUrl = ::openInBrowser, onExportTuner = mc::exportTunerFiles,
                 onTuneSearch = mc::tuneSearch, onPlayStation = mc::playStation, onToggleFav = mc::toggleFavourite, onStopStream = mc.stream::stop,
                 onSpClient = mc::spSetClient, onSpLoginUrl = mc::spLoginUrl, onSpRedirect = mc::spOnRedirect,
                 onSpLogout = mc::spLogout, onSpSearch = mc::spSearch, onSpPlaylists = mc::spPlaylists,
@@ -143,7 +146,7 @@ class MainActivity : ComponentActivity() {
                 dtcActions = DtcActions(onRead = { vm.sendRaw("!DTC") }, onClear = { vm.sendRaw("!CLEARDTC") }, onScanModules = { vm.sendRaw("!MODULES") }, onStopScan = { vm.sendRaw("!STOP") }),
                 crash = crashUi, diag = DiagActions(onExport = vm::exportCrashes, onClear = vm::clearCrashes, onExportStartup = vm::exportStartup),
                 speedCal = speedCalUi,
-                mediaNow = mediaNow, mediaSelected = mediaSel, tuneUi = tuneUi, streamUi = streamUi, spotifyUi = spUi, radioUi = radioUi, mediaActions = mediaActions,
+                mediaNow = mediaNow, mediaSelected = mediaSel, tuneUi = tuneUi, streamUi = streamUi, spotifyUi = spUi, radioUi = radioUi, mediaActions = mediaActions, twUi = twUi,
                 speedCalActions = za.lc79.dash.ui.SpeedCalActions(onMode = vm::setSpeedCalMode, onNudge = vm::nudgeSpeedCal, onFreeze = vm::freezeSpeedCal, onReset = vm::resetSpeedCal),
                 update = updateUi, updateActions = UpdateActions(onCheck = vm::checkUpdate, onDownload = vm::downloadUpdate, onInstall = ::installUpdate), victron = victron, onSaveVictron = vm::saveVictron,
                 driveActions = DriveActions(

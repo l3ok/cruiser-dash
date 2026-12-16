@@ -113,4 +113,23 @@ class MediaTest {
         assertFalse(za.lc79.dash.media.RadioProbe.isTunerPackage("tunein.player"))
         assertFalse(za.lc79.dash.media.RadioProbe.isTunerPackage("com.spotify.music"))
     }
+
+    @Test fun tunerMessagesAreDecoded() {
+        val kvs = HashMap<String, String>()
+        val kv = object : za.lc79.dash.wifi.KeyValues { override fun get(key: String) = kvs[key]; override fun put(key: String, value: String) { kvs[key] = value } }
+        val tw = za.lc79.dash.media.TwRadio(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined), kv)
+        tw.handle(1025, 1, 0, null)                 // band FM1
+        tw.handle(1025, 2, 9470, "KFM 94.5 ")       // frequency + RDS name
+        tw.handle(1025, 3, 7, null)
+        tw.handle(1025, 0, 128, null)               // searching flag
+        tw.handle(1026, 2 or (0 shl 8), 10230, "JACARANDA")
+        tw.handle(1026, 3, 0, null)                 // empty slot
+        val u = tw.ui.value
+        assertEquals(9470, u.freq); assertEquals("KFM 94.5", u.ps); assertEquals(7, u.signal); assertTrue(u.searching)
+        assertEquals("94.7 MHz", u.freqText()); assertEquals("FM1", u.bandText)
+        assertEquals(listOf(10230), u.presets.map { it.freq }); assertEquals("JACARANDA", u.presets[0].name)
+        assertEquals("9470", kvs["twlast"])
+        tw.handle(1025, 0, 0, null)
+        assertFalse(tw.ui.value.searching)
+    }
 }

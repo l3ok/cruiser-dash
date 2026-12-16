@@ -24,6 +24,8 @@ class MediaCenter(private val app: Context, private val scope: CoroutineScope, p
     val hub = MediaHub(app, { pkg -> classify(pkg) })
     val stream = StreamPlayer(app, scope, onPlaying = { hub.preferPkg = app.packageName; scope.launch { hub.pauseOthers(app.packageName) } })
     val spotify = SpotifyApi(app, spKv) { kv.get("spDevice") }
+    val tw = TwRadio(scope, kv)
+    private var twStarted = false
 
     private fun classify(pkg: String) = when {
         pkg == app.packageName -> MediaSrc.TUNEIN
@@ -70,11 +72,18 @@ class MediaCenter(private val app: Context, private val scope: CoroutineScope, p
             }
             MediaSrc.RADIO -> {
                 stream.pause(); hub.pauseOthers(tunerPkg)
-                if (!openRadioApp()) return "No radio app found. Open the RADIO tab and tap PROBE."
+                if (tw.open() == null) tw.resume()
+                else if (!openRadioApp()) return "No radio app found. Open the RADIO tab and tap PROBE."
             }
             MediaSrc.OTHER -> {}
         }
         return null
+    }
+
+    /** The RADIO tab is showing / hidden: connect to (or release) the head unit's FM tuner. */
+    fun radioShown(shown: Boolean) {
+        // stays connected after the tab closes: the main-page strip keeps steering the tuner
+        if (shown) { val err = tw.open(); if (err == null) { stream.pause(); hub.pauseOthers(null) } }
     }
 
     fun openRadioApp(): Boolean {

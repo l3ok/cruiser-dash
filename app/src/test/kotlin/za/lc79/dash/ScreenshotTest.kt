@@ -364,4 +364,11 @@ class ScreenshotTest {
         val sp = za.lc79.dash.media.SpotifyUi(clientId = "", loggedIn = false, message = "Paste your Spotify Client ID first.")
         render("media-spotify-setup-1024x600", 1024, 600) { za.lc79.dash.ui.MediaScreen(playing, za.lc79.dash.media.MediaSrc.SPOTIFY, za.lc79.dash.media.TuneInUi(), za.lc79.dash.media.StreamUi(), sp, za.lc79.dash.media.RadioUi(), za.lc79.dash.ui.MediaActions()) {} }
     }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun mediaRadio1024() {
+        val found = listOf(za.lc79.dash.media.TwStation(8870, "KFM 94.5"), za.lc79.dash.media.TwStation(9470, "947"), za.lc79.dash.media.TwStation(9990, "JACARANDA"), za.lc79.dash.media.TwStation(10230, "5FM"))
+        val tw = za.lc79.dash.media.TwUi(available = true, status = "Tuner connected.", band = 0, freq = 9470, ps = "947", signal = 7, found = found, scanNote = "Scan done: 4 stations", msgs = 42)
+        render("media-radio-1024x600", 1024, 600) { DashboardScreen(normal(), BtStatus(BtState.ON), hist, mediaSelected = za.lc79.dash.media.MediaSrc.RADIO, twUi = tw, startScreen = 10) }
+    }
 }
