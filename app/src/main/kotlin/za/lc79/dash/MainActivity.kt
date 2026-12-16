@@ -79,6 +79,28 @@ class MainActivity : ComponentActivity() {
             val speedCalUi = vm.speedCal.collectAsStateWithLifecycle().value
             val authUi = vm.auth.ui.collectAsStateWithLifecycle().value
             val cap = vm.gearCapture.collectAsStateWithLifecycle().value
+            val mediaNow = vm.media.hub.now.collectAsStateWithLifecycle().value
+            val mediaSel = vm.media.selected.collectAsStateWithLifecycle().value
+            val tuneUi = vm.media.tunein.collectAsStateWithLifecycle().value
+            val streamUi = vm.media.stream.ui.collectAsStateWithLifecycle().value
+            val spUi = vm.media.sp.collectAsStateWithLifecycle().value
+            val radioUi = vm.media.radio.collectAsStateWithLifecycle().value
+            val mc = vm.media
+            val mediaActions = za.lc79.dash.ui.MediaActions(
+                onPlayPause = {
+                    // our own TuneIn player answers directly; everything else goes through its media session
+                    if (mediaNow.src == za.lc79.dash.media.MediaSrc.TUNEIN && mediaNow.pkg == packageName) { if (streamUi.playing) mc.stream.pause() else mc.stream.resume() }
+                    else if (!mediaNow.active && mediaSel == za.lc79.dash.media.MediaSrc.TUNEIN) mc.switchTo(za.lc79.dash.media.MediaSrc.TUNEIN)
+                    else mc.hub.playPause()
+                },
+                onNext = mc.hub::next, onPrev = mc.hub::prev, onSeek = mc.hub::seek, onQueueItem = mc.hub::playQueueItem,
+                onSwitch = mc::switchTo, onAllowAccess = ::openNavAccessSettings,
+                onOpenRadio = { mc.openRadioApp() }, onProbe = mc::probe,
+                onTuneSearch = mc::tuneSearch, onPlayStation = mc::playStation, onToggleFav = mc::toggleFavourite, onStopStream = mc.stream::stop,
+                onSpClient = mc::spSetClient, onSpLoginUrl = mc::spLoginUrl, onSpRedirect = mc::spOnRedirect,
+                onSpLogout = mc::spLogout, onSpSearch = mc::spSearch, onSpPlaylists = mc::spPlaylists,
+                onSpPlay = mc::spPlay, onSpDevices = mc::spDevices, onSpChoose = mc::spChooseDevice,
+            )
             // Theme, text size and brightness follow the settings and the sun.
             C.day = !night
             UiScale.text = settings.textScale
@@ -121,6 +143,7 @@ class MainActivity : ComponentActivity() {
                 dtcActions = DtcActions(onRead = { vm.sendRaw("!DTC") }, onClear = { vm.sendRaw("!CLEARDTC") }, onScanModules = { vm.sendRaw("!MODULES") }, onStopScan = { vm.sendRaw("!STOP") }),
                 crash = crashUi, diag = DiagActions(onExport = vm::exportCrashes, onClear = vm::clearCrashes, onExportStartup = vm::exportStartup),
                 speedCal = speedCalUi,
+                mediaNow = mediaNow, mediaSelected = mediaSel, tuneUi = tuneUi, streamUi = streamUi, spotifyUi = spUi, radioUi = radioUi, mediaActions = mediaActions,
                 speedCalActions = za.lc79.dash.ui.SpeedCalActions(onMode = vm::setSpeedCalMode, onNudge = vm::nudgeSpeedCal, onFreeze = vm::freezeSpeedCal, onReset = vm::resetSpeedCal),
                 update = updateUi, updateActions = UpdateActions(onCheck = vm::checkUpdate, onDownload = vm::downloadUpdate, onInstall = ::installUpdate), victron = victron, onSaveVictron = vm::saveVictron,
                 driveActions = DriveActions(

@@ -88,6 +88,11 @@ class AppGraph(private val app: DashApp) {
         launch = { launchMapsNavigation(it) }, toFront = { bringToFront() },
     )
 
+    val media = za.lc79.dash.media.MediaCenter(app, scope, kv("media"), kv("tunein"), kv("spotify")) { report ->
+        val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(java.util.Date())
+        planner.uploadOnce("radio-probe", "cruiser-radio-probe-$stamp.txt", "text/plain", report.toByteArray())
+    }
+
     val state: StateFlow<DashboardState> =
         combine(obd.engine, obd.link, victron.battery, victron.link) { e, el, b, bl ->
             DashboardState(engine = e, battery = b, engineLink = el, batteryLink = bl)
@@ -130,6 +135,8 @@ class AppGraph(private val app: DashApp) {
         loop("speed calibration") { speedCalLoop() }
         loop("places") { placesLoop() }
         loop("update check") { updateLoop() }
+        media.start()
+        loop("media sessions") { while (true) { media.tick(); delay(5_000) } }
     }
 
     /** The radio woke up / the screen came on / power was connected: skip back-off everywhere and reconnect now. */

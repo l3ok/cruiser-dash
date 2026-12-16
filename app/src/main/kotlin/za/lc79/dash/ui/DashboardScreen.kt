@@ -52,6 +52,7 @@ import za.lc79.dash.wifi.WifiUi
 
 private fun f1(x: Float) = String.format(Locale.US, "%.1f", x)
 private const val NA = "--"
+private const val MEDIA_STRIP_DP = 64f
 
 @Composable
 fun DashboardScreen(
@@ -99,9 +100,20 @@ fun DashboardScreen(
     dtc: za.lc79.dash.data.DtcState = za.lc79.dash.data.DtcState(),
     modules: za.lc79.dash.data.ModuleScan = za.lc79.dash.data.ModuleScan(),
     dtcActions: DtcActions = DtcActions(),
+    mediaNow: za.lc79.dash.media.NowPlaying = za.lc79.dash.media.NowPlaying(),
+    mediaSelected: za.lc79.dash.media.MediaSrc = za.lc79.dash.media.MediaSrc.TUNEIN,
+    tuneUi: za.lc79.dash.media.TuneInUi = za.lc79.dash.media.TuneInUi(),
+    streamUi: za.lc79.dash.media.StreamUi = za.lc79.dash.media.StreamUi(),
+    spotifyUi: za.lc79.dash.media.SpotifyUi = za.lc79.dash.media.SpotifyUi(),
+    radioUi: za.lc79.dash.media.RadioUi = za.lc79.dash.media.RadioUi(),
+    mediaActions: MediaActions = MediaActions(),
     startScreen: Int = 0,
 ) {
-    var screen by remember { mutableStateOf(startScreen) }          // 0 dashboard, 1 OBD log, 2 fuel, 3 Wi-Fi, 4 settings, 5 gear calibration, 6 trips, 7 navigation (favourites + holiday), 8 navigation log, 9 fault codes
+    var screen by remember { mutableStateOf(startScreen) }          // 10 media, 0 dashboard, 1 OBD log, 2 fuel, 3 Wi-Fi, 4 settings, 5 gear calibration, 6 trips, 7 navigation (favourites + holiday), 8 navigation log, 9 fault codes
+    if (screen == 10) {
+        MediaScreen(mediaNow, mediaSelected, tuneUi, streamUi, spotifyUi, radioUi, mediaActions) { screen = 0 }
+        return
+    }
     if (screen == 1 && log != null) {
         LogScreen(log, state.engine, onSendRaw, onExportLog) { screen = 0 }
         return
@@ -154,7 +166,9 @@ fun DashboardScreen(
                         NavStrip(nav, navAccess, navActions, Modifier.fillMaxWidth(), connected = navListening) { screen = 7 }
                         BatteryCard(state.battery, Modifier.weight(0.9f).fillMaxWidth())
                     }
-                    EngineColumn(state.engine, history, Modifier.weight(1f).fillMaxHeight())
+                    EngineColumn(state.engine, history, Modifier.weight(1f).fillMaxHeight()) {
+                        MediaStrip(mediaNow, mediaSelected, mediaActions, Modifier.fillMaxWidth().height(scaledDp(MEDIA_STRIP_DP))) { screen = 10 }
+                    }
                 }
             }
         }
@@ -348,17 +362,17 @@ private fun Mini(label: String, value: String, unit: String, modifier: Modifier)
 }
 
 @Composable
-private fun EngineColumn(e: EngineState?, h: History, modifier: Modifier) {
+private fun EngineColumn(e: EngineState?, h: History, modifier: Modifier, media: @Composable () -> kotlin.Unit = {}) {
     val gap = scaledDp(10f)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(gap)) {
         // Boost
-        Card(Modifier.weight(1.45f).fillMaxWidth()) {
+        Card(Modifier.weight(1.3f).fillMaxWidth()) {
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(scaledDp(6f))) {
                 Label("TURBO BOOST")
                 Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Row(verticalAlignment = Alignment.Bottom) {
-                        Num(e?.boostKpa?.toString() ?: NA, 60f)
-                        Unit(" kPa", 18f, Modifier.padding(bottom = scaledDp(12f)))
+                        Num(e?.boostKpa?.toString() ?: NA, 36f)
+                        Unit(" kPa", 14f, Modifier.padding(bottom = scaledDp(5f)))
                     }
                     Sparkline(h.boost, 0f, 150f, C.Red, Modifier.weight(1f).fillMaxHeight().padding(start = scaledDp(14f)))
                 }
@@ -376,8 +390,8 @@ private fun EngineColumn(e: EngineState?, h: History, modifier: Modifier) {
                 Column {
                     Label("COOLANT", color = if (level == Level.Alert) C.Text else C.Dim)
                     Row(verticalAlignment = Alignment.Bottom) {
-                        Num(gb?.toString() ?: NA, 52f, levelColor(level))
-                        Unit(" °C", 16f, Modifier.padding(bottom = scaledDp(8f)))
+                        Num(gb?.toString() ?: NA, 40f, levelColor(level))
+                        Unit(" °C", 14f, Modifier.padding(bottom = scaledDp(6f)))
                     }
                 }
                 Sparkline(
@@ -386,13 +400,14 @@ private fun EngineColumn(e: EngineState?, h: History, modifier: Modifier) {
                 )
             }
         }
+        media()
         Row(Modifier.weight(0.85f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-            StatTile("FUEL RAIL", e?.fuelRailMpa?.let { f1(it) } ?: NA, "MPa", Modifier.weight(1f).fillMaxHeight(), size = 36f)
-            StatTile("ECU VOLTS", e?.ecuVolts?.let { f1(it) } ?: NA, "V", Modifier.weight(1f).fillMaxHeight(), size = 36f)
+            StatTile("FUEL RAIL", e?.fuelRailMpa?.let { f1(it) } ?: NA, "MPa", Modifier.weight(1f).fillMaxHeight(), size = 28f)
+            StatTile("ECU VOLTS", e?.ecuVolts?.let { f1(it) } ?: NA, "V", Modifier.weight(1f).fillMaxHeight(), size = 28f)
         }
         Row(Modifier.weight(0.85f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-            StatTile("ENGINE LOAD", e?.loadPct?.toString() ?: NA, "%", Modifier.weight(1f).fillMaxHeight(), size = 36f)
-            StatTile("INTAKE AIR", e?.intakeC?.toString() ?: NA, "°C", Modifier.weight(1f).fillMaxHeight(), size = 36f)
+            StatTile("ENGINE LOAD", e?.loadPct?.toString() ?: NA, "%", Modifier.weight(1f).fillMaxHeight(), size = 28f)
+            StatTile("INTAKE AIR", e?.intakeC?.toString() ?: NA, "°C", Modifier.weight(1f).fillMaxHeight(), size = 28f)
         }
     }
 }

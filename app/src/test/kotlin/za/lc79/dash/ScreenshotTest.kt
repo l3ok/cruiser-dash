@@ -318,4 +318,50 @@ class ScreenshotTest {
         val s = normal()
         shot("check-engine-1024x600", 1024, 600, s.copy(engine = s.engine!!.copy(milOn = true, dtcCount = 2)))
     }
+
+    private fun render(name: String, w: Int, h: Int, content: @androidx.compose.runtime.Composable () -> kotlin.Unit) {
+        val dir = System.getenv("SHOT_DIR") ?: return
+        rule.mainClock.autoAdvance = false
+        rule.setContent(content)
+        rule.mainClock.advanceTimeBy(800)
+        val v = rule.activity.window.decorView
+        v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+        v.layout(0, 0, w, h)
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        v.draw(Canvas(bmp))
+        File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private val playing = za.lc79.dash.media.NowPlaying(
+        pkg = "com.spotify.music", appName = "Spotify", title = "Thunderstruck", artist = "AC/DC", album = "The Razors Edge", playing = true,
+        positionMs = 62_000, durationMs = 292_000, stamp = android.os.SystemClock.elapsedRealtime(), src = za.lc79.dash.media.MediaSrc.SPOTIFY,
+        queue = listOf("Thunderstruck", "Back In Black", "Highway to Hell"),
+    )
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun mediaStrip1024() {
+        val n = normal()
+        render("media-dashboard-1024x600", 1024, 600) { DashboardScreen(n, BtStatus(BtState.ON), hist, mediaNow = playing, mediaSelected = za.lc79.dash.media.MediaSrc.SPOTIFY) }
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun mediaScreens1024() {
+        val n = normal()
+        render("media-now-1024x600", 1024, 600) { DashboardScreen(n, BtStatus(BtState.ON), hist, mediaNow = playing, mediaSelected = za.lc79.dash.media.MediaSrc.SPOTIFY, startScreen = 10) }
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun mediaTuneIn1024() {
+        val st = listOf(za.lc79.dash.media.Station("s6410", "Jacaranda FM", "The Drive with Rob & Roz"), za.lc79.dash.media.Station("s1", "947", "Joburg's own"), za.lc79.dash.media.Station("s2", "Kfm 94.5", "Cape Town"))
+        val tune = za.lc79.dash.media.TuneInUi(query = "jac", results = st, favourites = st.take(1))
+        val stream = za.lc79.dash.media.StreamUi(station = st[0], playing = true, track = "AC/DC - Thunderstruck")
+        val now = playing.copy(pkg = "za.lc79.dash", appName = "Cruiser Dash", src = za.lc79.dash.media.MediaSrc.TUNEIN, title = "AC/DC - Thunderstruck", artist = "Jacaranda FM")
+        render("media-tunein-1024x600", 1024, 600) { DashboardScreen(normal(), BtStatus(BtState.ON), hist, mediaNow = now, mediaSelected = za.lc79.dash.media.MediaSrc.TUNEIN, tuneUi = tune, streamUi = stream, startScreen = 10) }
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun mediaSpotify1024() {
+        val sp = za.lc79.dash.media.SpotifyUi(clientId = "", loggedIn = false, message = "Paste your Spotify Client ID first.")
+        render("media-spotify-setup-1024x600", 1024, 600) { za.lc79.dash.ui.MediaScreen(playing, za.lc79.dash.media.MediaSrc.SPOTIFY, za.lc79.dash.media.TuneInUi(), za.lc79.dash.media.StreamUi(), sp, za.lc79.dash.media.RadioUi(), za.lc79.dash.ui.MediaActions()) {} }
+    }
 }

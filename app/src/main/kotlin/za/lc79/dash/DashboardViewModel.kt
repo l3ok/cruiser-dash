@@ -64,6 +64,7 @@ class DashboardViewModel(private val app: Application) : AndroidViewModel(app) {
     val gearRatios get() = graph.gearTable.ratios
     val gearCapture get() = graph.gearCapture.state
     val speedCal get() = graph.speedCal.ui
+    val media get() = graph.media
     fun setSpeedCalMode(m: za.lc79.dash.settings.SpeedCalMode) = graph.speedCal.setMode(m)
     fun nudgeSpeedCal(d: Double) = graph.speedCal.nudgeManual(d)
     fun freezeSpeedCal() = graph.speedCal.freezeAuto()

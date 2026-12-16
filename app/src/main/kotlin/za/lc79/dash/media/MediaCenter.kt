@@ -1,0 +1,194 @@
+package za.lc79.dash.media
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import za.lc79.dash.wifi.KeyValues
+
+data class TuneInUi(val query: String = "", val results: List<Station> = emptyList(), val favourites: List<Station> = emptyList(), val busy: Boolean = false, val message: String = "")
+data class SpotifyUi(
+    val clientId: String = "", val loggedIn: Boolean = false, val user: String = "", val installed: Boolean = true, val busy: Boolean = false, val message: String = "",
+    val results: List<SpItem> = emptyList(), val playlists: List<SpItem> = emptyList(), val devices: List<SpDevice> = emptyList(), val savedDevice: String = "",
+)
+data class RadioUi(val tunerPkg: String? = null, val report: String = "", val message: String = "")
+
+/** Everything behind the main-page strip and the MEDIA screen: what is playing, TuneIn, Spotify and the device radio. */
+class MediaCenter(private val app: Context, private val scope: CoroutineScope, private val kv: KeyValues, private val tuneKv: KeyValues, spKv: KeyValues, private val uploadReport: suspend (String) -> Unit = {}) {
+    private var tunerPkg: String? = null
+    val hub = MediaHub(app, { pkg -> classify(pkg) })
+    val stream = StreamPlayer(app, scope, onPlaying = { hub.preferPkg = app.packageName; scope.launch { hub.pauseOthers(app.packageName) } })
+    val spotify = SpotifyApi(app, spKv) { kv.get("spDevice") }
+
+    private fun classify(pkg: String) = when {
+        pkg == app.packageName -> MediaSrc.TUNEIN
+        pkg == SpotifyApi.PKG -> MediaSrc.SPOTIFY
+        pkg == tunerPkg || RadioProbe.isTunerPackage(pkg) -> MediaSrc.RADIO
+        else -> MediaSrc.OTHER
+    }
+
+    private val _tune = MutableStateFlow(TuneInUi(favourites = loadFavs()))
+    val tunein: StateFlow<TuneInUi> = _tune.asStateFlow()
+    private val _sp = MutableStateFlow(SpotifyUi())
+    val sp: StateFlow<SpotifyUi> = _sp.asStateFlow()
+    private val _radio = MutableStateFlow(RadioUi())
+    val radio: StateFlow<RadioUi> = _radio.asStateFlow()
+
+    /** The source the user last chose, shown when nothing is playing. */
+    private val _selected = MutableStateFlow(runCatching { MediaSrc.valueOf(kv.get("source").orEmpty()) }.getOrDefault(MediaSrc.TUNEIN))
+    val selected: StateFlow<MediaSrc> = _selected.asStateFlow()
+
+    fun start() {
+        tunerPkg = RadioProbe.findTuner(app)
+        _radio.value = RadioUi(tunerPkg)
+        refreshSpotifyState()
+        hub.refresh()
+    }
+
+    fun tick() { hub.refresh() }
+
+    // ------------------------------------------------------------------------------------ switching
+    /** Switches the car audio to [src]. Returns a short message when the user has to pick something first, else null. */
+    fun switchTo(src: MediaSrc): String? {
+        _selected.value = src; kv.put("source", src.name)
+        when (src) {
+            MediaSrc.TUNEIN -> {
+                hub.pauseOthers(app.packageName)
+                val st = stream.ui.value.station ?: lastStation()
+                    ?: return "Pick a TuneIn station"
+                if (stream.ui.value.station == null) stream.play(st) else if (!stream.isPlaying) stream.resume()
+            }
+            MediaSrc.SPOTIFY -> {
+                stream.pause(); hub.pauseOthers(SpotifyApi.PKG)
+                if (spotify.loggedIn) scope.launch { runCatching { spotify.play(null) }.onFailure { setSp(message = it.message.orEmpty()) } }
+                else if (!spotify.launchApp()) return "Spotify is not installed on this radio"
+            }
+            MediaSrc.RADIO -> {
+                stream.pause(); hub.pauseOthers(tunerPkg)
+                if (!openRadioApp()) return "No radio app found. Open the RADIO tab and tap PROBE."
+            }
+            MediaSrc.OTHER -> {}
+        }
+        return null
+    }
+
+    fun openRadioApp(): Boolean {
+        val i = tunerPkg?.let { app.packageManager.getLaunchIntentForPackage(it) } ?: return false
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); app.startActivity(i); return true
+    }
+
+    fun probe() {
+        scope.launch {
+            val r = RadioProbe.report(app, hub)
+            _radio.value = RadioUi(tunerPkg, r, "Probe done. Uploaded to Drive if signed in.")
+            runCatching { uploadReport(r) }
+        }
+    }
+
+    // ------------------------------------------------------------------------------------ TuneIn
+    private fun loadFavs() = tuneKv.get("fav").orEmpty().lineSequence().mapNotNull { Station.decode(it) }.toList()
+    private fun saveFavs(l: List<Station>) { tuneKv.put("fav", l.joinToString("\n") { it.encode() }); _tune.value = _tune.value.copy(favourites = l) }
+    private fun lastStation() = tuneKv.get("last")?.let { Station.decode(it) }
+
+    fun isFavourite(st: Station) = _tune.value.favourites.any { it.id == st.id }
+    fun toggleFavourite(st: Station) {
+        val f = _tune.value.favourites
+        saveFavs(if (f.any { it.id == st.id }) f.filterNot { it.id == st.id } else f + st)
+    }
+
+    fun tuneSearch(q: String) {
+        if (q.isBlank()) return
+        _tune.value = _tune.value.copy(query = q, busy = true, message = "")
+        scope.launch {
+            try {
+                val r = TuneIn.search(q)
+                _tune.value = _tune.value.copy(results = r, busy = false, message = if (r.isEmpty()) "No stations found for \"$q\"." else "")
+            } catch (e: Exception) {
+                _tune.value = _tune.value.copy(busy = false, message = "Search failed: ${e.message}. The radio needs internet (hotspot).")
+            }
+        }
+    }
+
+    fun playStation(st: Station) {
+        tuneKv.put("last", st.encode()); _selected.value = MediaSrc.TUNEIN; kv.put("source", MediaSrc.TUNEIN.name)
+        hub.pauseOthers(app.packageName)
+        stream.play(st)
+    }
+
+    // ------------------------------------------------------------------------------------ Spotify
+    private fun setSp(busy: Boolean? = null, message: String? = null, f: (SpotifyUi) -> SpotifyUi = { it }) {
+        _sp.value = f(_sp.value).let { it.copy(busy = busy ?: it.busy, message = message ?: it.message) }
+    }
+
+    fun refreshSpotifyState() {
+        _sp.value = _sp.value.copy(clientId = spotify.clientId, loggedIn = spotify.loggedIn, user = spotify.user, installed = spotify.installed(), savedDevice = kv.get("spDevice").orEmpty())
+    }
+
+    fun spSetClient(id: String) { spotify.clientId = id; refreshSpotifyState() }
+
+    private var verifier = ""
+    private var state = ""
+
+    /** The login page address, or null (with a message) when no Client ID is saved yet. */
+    fun spLoginUrl(): String? {
+        if (spotify.clientId.isBlank()) { setSp(message = "Paste your Spotify Client ID first."); return null }
+        verifier = SpotifyAuth.newVerifier(); state = SpotifyAuth.newVerifier().take(16)
+        return SpotifyAuth.authorizeUrl(spotify.clientId, verifier, state)
+    }
+
+    /** Called with every address the login page tries to open; true when it was the final redirect (then the page closes). */
+    fun spOnRedirect(url: String): Boolean {
+        if (!url.startsWith(SpotifyAuth.REDIRECT)) return false
+        val code = SpotifyAuth.codeFrom(url, state)
+        if (code == null) { setSp(message = "Spotify login failed: ${SpotifyAuth.errorFrom(url) ?: "no code returned"}"); return true }
+        setSp(busy = true, message = "Finishing login…")
+        scope.launch {
+            try { spotify.exchange(code, verifier); refreshSpotifyState(); setSp(false, "Logged in as ${spotify.user}."); spPlaylists() }
+            catch (e: Exception) { setSp(false, e.message ?: "Login failed") }
+        }
+        return true
+    }
+
+    fun spLogout() { spotify.logout(); _sp.value = _sp.value.copy(results = emptyList(), playlists = emptyList(), devices = emptyList()); refreshSpotifyState(); setSp(message = "Logged out.") }
+
+    fun spSearch(q: String) {
+        if (q.isBlank()) return
+        setSp(true, "")
+        scope.launch {
+            try { val r = spotify.search(q); setSp(false, if (r.isEmpty()) "Nothing found for \"$q\"." else "") { it.copy(results = r) } }
+            catch (e: Exception) { setSp(false, e.message ?: "Search failed") }
+        }
+    }
+
+    fun spPlaylists() {
+        setSp(true, "")
+        scope.launch {
+            try { val r = spotify.myPlaylists(); setSp(false, if (r.isEmpty()) "No playlists in this account." else "") { it.copy(playlists = r) } }
+            catch (e: Exception) { setSp(false, e.message ?: "Could not load playlists") }
+        }
+    }
+
+    fun spPlay(item: SpItem) {
+        _selected.value = MediaSrc.SPOTIFY; kv.put("source", MediaSrc.SPOTIFY.name)
+        stream.pause(); hub.pauseOthers(SpotifyApi.PKG)
+        setSp(true, "Starting ${item.name}…")
+        scope.launch {
+            try { val d = spotify.play(item); setSp(false, "Playing on $d") }
+            catch (e: Exception) { setSp(false, e.message ?: "Could not start playback") }
+        }
+    }
+
+    fun spDevices() {
+        scope.launch {
+            try { val d = spotify.devices(); setSp(false, if (d.isEmpty()) "No Spotify players found. Open the Spotify app on the radio." else "") { it.copy(devices = d) } }
+            catch (e: Exception) { setSp(false, e.message ?: "Could not list players") }
+        }
+    }
+
+    fun spChooseDevice(d: SpDevice) { kv.put("spDevice", d.name); refreshSpotifyState(); setSp(message = "This radio's player is \"${d.name}\".") }
+}

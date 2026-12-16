@@ -25,6 +25,7 @@
     <application
         android:name=".DashApp"
         android:allowBackup="false"
+        android:usesCleartextTraffic="true"
         android:label="Cruiser Dash"
         android:icon="@mipmap/ic_launcher"
         android:theme="@style/Theme.Dash">
