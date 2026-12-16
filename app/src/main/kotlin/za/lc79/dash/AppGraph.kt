@@ -46,6 +46,7 @@ internal class PrefsKv(private val sp: SharedPreferences) : KeyValues {
  * the Victron shunt and Wi-Fi are connected, and the graphs and recorder are filling, whether or not the screen shows.
  */
 class AppGraph(private val app: DashApp) {
+    val appContext: android.content.Context get() = app
     /** An exception in any background coroutine is recorded, not fatal: it used to take the whole app down with it. */
     val scope = CoroutineScope(
         SupervisorJob() + Dispatchers.Default +
@@ -70,7 +71,8 @@ class AppGraph(private val app: DashApp) {
     val gearTable = GearTable(kv("gears"))
     val gearCapture = GearCapture(gearTable)
     val guard = BluetoothGuard(app)
-    val obd = ObdSource(app, guard.status, gearTable, gearCapture)
+    val speedCal = za.lc79.dash.settings.SpeedCal(kv("speedcal"))
+    val obd = ObdSource(app, guard.status, gearTable, gearCapture, speedCal)
     val victronConfig = za.lc79.dash.settings.VictronConfigStore(kv("secrets"))
     private val victron = VictronBleSource(
         app, guard.status, { victronConfig.config.value.mac }, { victronConfig.config.value.key },
@@ -125,6 +127,7 @@ class AppGraph(private val app: DashApp) {
         loop("history") { historyAndRecorderLoop() }
         loop("day/night") { dayNightLoop() }
         loop("auto trip") { autoTripLoop() }
+        loop("speed calibration") { speedCalLoop() }
         loop("places") { placesLoop() }
         loop("update check") { updateLoop() }
     }
@@ -216,6 +219,10 @@ class AppGraph(private val app: DashApp) {
                     val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(java.util.Date())
                     runCatching { planner.uploadOnce("crash", "cruiser-crash-$stamp.txt", "text/plain", it.toByteArray()) }
                 }
+                za.lc79.dash.util.StartupJournal.text(app).takeIf { it.isNotBlank() }?.let {
+                    val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(java.util.Date())
+                    runCatching { planner.uploadOnce("startup", "cruiser-startup-$stamp.txt", "text/plain", it.toByteArray()) }
+                }
             }
             if (planner.syncDue()) runCatching { planner.sync() }
             planner.tick()
@@ -263,6 +270,46 @@ class AppGraph(private val app: DashApp) {
             app.startActivity(android.content.Intent(app, MainActivity::class.java).addFlags(
                 android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP))
         } catch (e: Exception) { nav.log.add("! could not bring the dashboard to the front: ${e.message}") }
+    }
+
+    // ------------------------------------------------------------------------------------ GPS speed (tyre-size calibration)
+    private var gpsListener: android.location.LocationListener? = null
+
+    /** Listens to GPS (1 Hz) only while the engine runs and the mode is AUTO; fixes go to [speedCal] on the main looper. */
+    @SuppressLint("MissingPermission")
+    private suspend fun speedCalLoop() {
+        val lm = app.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return
+        try {
+            while (true) {
+                val want = app.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED &&
+                    speedCal.ui.value.mode == za.lc79.dash.settings.SpeedCalMode.AUTO && (state.value.engine?.rpm ?: 0) > 400
+                if (want && gpsListener == null) {
+                    val l = object : android.location.LocationListener {
+                        override fun onLocationChanged(loc: android.location.Location) {
+                            val now = android.os.SystemClock.elapsedRealtime()
+                            val at = if (loc.elapsedRealtimeNanos > 0) loc.elapsedRealtimeNanos / 1_000_000 else now
+                            speedCal.onGps(now, za.lc79.dash.settings.GpsFix(
+                                atMs = at, speedMps = loc.speed, hasSpeed = loc.hasSpeed(),
+                                speedAccMps = if (android.os.Build.VERSION.SDK_INT >= 26 && loc.hasSpeedAccuracy()) loc.speedAccuracyMetersPerSecond else null,
+                                horizAccM = if (loc.hasAccuracy()) loc.accuracy else null, provider = loc.provider ?: "?",
+                            ))
+                        }
+                        override fun onStatusChanged(p: String?, s: Int, e: android.os.Bundle?) {}
+                        override fun onProviderEnabled(p: String) {}
+                        override fun onProviderDisabled(p: String) {}
+                    }
+                    gpsListener = l
+                    runCatching { lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1_000L, 0f, l, android.os.Looper.getMainLooper()) }
+                } else if (!want && gpsListener != null) {
+                    gpsListener?.let { runCatching { lm.removeUpdates(it) } }
+                    gpsListener = null
+                }
+                delay(3_000)
+            }
+        } finally {
+            gpsListener?.let { runCatching { lm.removeUpdates(it) } }
+            gpsListener = null
+        }
     }
 
     // ------------------------------------------------------------------------------------ auto trip recording

@@ -21,12 +21,13 @@ class ObdSource(
     private val bt: StateFlow<BtStatus>,
     gearTable: za.lc79.dash.settings.GearTable? = null,
     gearCapture: za.lc79.dash.settings.GearCapture? = null,
+    speedCal: za.lc79.dash.settings.SpeedCal? = null,
     private val transportFor: (BluetoothDevice) -> ElmTransport = { BtSppTransport(app, it) },
 ) {
     val log = ObdLog()
     val fuel = FuelTracker(PrefsStore(app.getSharedPreferences("fuel", Context.MODE_PRIVATE)), clock = { SystemClock.elapsedRealtime() })
     val meters = TripMeters(PrefsStore(app.getSharedPreferences("tripmeters", Context.MODE_PRIVATE)), clock = { SystemClock.elapsedRealtime() })
-    private val acc = EngineAccumulator(clock = { SystemClock.elapsedRealtime() }, fuel = fuel, gearTable = gearTable, gearCapture = gearCapture, meters = meters)
+    private val acc = EngineAccumulator(clock = { SystemClock.elapsedRealtime() }, fuel = fuel, gearTable = gearTable, gearCapture = gearCapture, meters = meters, speedCal = speedCal)
     val tripLogger = TripLogger(app.getExternalFilesDir(null) ?: app.filesDir, clock = { SystemClock.elapsedRealtime() })
     val trip: StateFlow<TripStatus> get() = tripLogger.status
     private var tripWanted = false

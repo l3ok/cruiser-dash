@@ -6,6 +6,8 @@ class DashApp : Application() {
     override fun onCreate() {
         super.onCreate()
         za.lc79.dash.util.CrashLog.install(this, BuildConfig.VERSION_CODE)
+        za.lc79.dash.util.StartupJournal.note(this, "process started (v${BuildConfig.VERSION_CODE}, pid ${android.os.Process.myPid()})")
+        Watchdog.schedule(this)
     }
 
 

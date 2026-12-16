@@ -94,6 +94,8 @@ fun DashboardScreen(
     updateActions: UpdateActions = UpdateActions(),
     crash: za.lc79.dash.util.CrashSummary = za.lc79.dash.util.CrashSummary(),
     diag: DiagActions = DiagActions(),
+    speedCal: za.lc79.dash.settings.SpeedCalUi = za.lc79.dash.settings.SpeedCalUi(),
+    speedCalActions: SpeedCalActions = SpeedCalActions(),
     dtc: za.lc79.dash.data.DtcState = za.lc79.dash.data.DtcState(),
     modules: za.lc79.dash.data.ModuleScan = za.lc79.dash.data.ModuleScan(),
     dtcActions: DtcActions = DtcActions(),
@@ -109,7 +111,7 @@ fun DashboardScreen(
         return
     }
     if (screen == 4) {
-        SettingsScreen(settings, night, canWriteSettings, settingsActions, onFuelCal = { screen = 2 }, onGearCal = { screen = 5 }, onWifi = { screen = 3 }, onFaults = { screen = 9 }, crash = crash, diag = diag, update = update, updateActions = updateActions, victron = victron, victronLink = state.batteryLink, onSaveVictron = onSaveVictron, places = places, auth = auth, drive = driveActions) { screen = 0 }
+        SettingsScreen(settings, night, canWriteSettings, settingsActions, onFuelCal = { screen = 2 }, onGearCal = { screen = 5 }, onWifi = { screen = 3 }, onFaults = { screen = 9 }, crash = crash, diag = diag, update = update, updateActions = updateActions, victron = victron, victronLink = state.batteryLink, onSaveVictron = onSaveVictron, places = places, auth = auth, drive = driveActions, speedCal = speedCal, speedCalActions = speedCalActions) { screen = 0 }
         return
     }
     if (screen == 7) {

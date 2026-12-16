@@ -43,6 +43,7 @@ class MainActivity : ComponentActivity() {
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { guard.refresh() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        za.lc79.dash.util.StartupJournal.note(this, "dashboard opened (service running=${DashService.running})")
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or WindowManager.LayoutParams.FLAG_FULLSCREEN)
         hideSystemBars()
@@ -75,6 +76,7 @@ class MainActivity : ComponentActivity() {
             val dtcUi = vm.obdLog.dtc.collectAsStateWithLifecycle().value
             val crashUi = vm.crash.collectAsStateWithLifecycle().value
             val updateUi = vm.update.collectAsStateWithLifecycle().value
+            val speedCalUi = vm.speedCal.collectAsStateWithLifecycle().value
             val authUi = vm.auth.ui.collectAsStateWithLifecycle().value
             val cap = vm.gearCapture.collectAsStateWithLifecycle().value
             // Theme, text size and brightness follow the settings and the sun.
@@ -117,7 +119,9 @@ class MainActivity : ComponentActivity() {
                 places = places, placesActions = pa, auth = authUi,
                 dtc = dtcUi, modules = modulesUi,
                 dtcActions = DtcActions(onRead = { vm.sendRaw("!DTC") }, onClear = { vm.sendRaw("!CLEARDTC") }, onScanModules = { vm.sendRaw("!MODULES") }, onStopScan = { vm.sendRaw("!STOP") }),
-                crash = crashUi, diag = DiagActions(onExport = vm::exportCrashes, onClear = vm::clearCrashes),
+                crash = crashUi, diag = DiagActions(onExport = vm::exportCrashes, onClear = vm::clearCrashes, onExportStartup = vm::exportStartup),
+                speedCal = speedCalUi,
+                speedCalActions = za.lc79.dash.ui.SpeedCalActions(onMode = vm::setSpeedCalMode, onNudge = vm::nudgeSpeedCal, onFreeze = vm::freezeSpeedCal, onReset = vm::resetSpeedCal),
                 update = updateUi, updateActions = UpdateActions(onCheck = vm::checkUpdate, onDownload = vm::downloadUpdate, onInstall = ::installUpdate), victron = victron, onSaveVictron = vm::saveVictron,
                 driveActions = DriveActions(
                     onSave = { f, t, l -> vm.planner.setFolders(f, t, l); vm.syncPlaces() }, onToggleUpload = vm.planner::setUploadLogs, onToggleRecordings = vm.planner::setUploadRecordings, onUploadRecordingsNow = vm::uploadRecordingsNow, onSignIn = ::signInDrive,

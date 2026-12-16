@@ -122,6 +122,8 @@ class EngineAccumulator(
     private val gearTable: za.lc79.dash.settings.GearTable? = null,
     private val gearCapture: za.lc79.dash.settings.GearCapture? = null,
     private val meters: TripMeters? = null,
+    /** Tyre-size correction learned from GPS; scales displayed speed and distance, never gear detection. */
+    private val speedCal: za.lc79.dash.settings.SpeedCal? = null,
 ) {
     private class V(val v: Double, val at: Long, val ttl: Long)
     private val m = HashMap<Int, V>()
@@ -136,9 +138,11 @@ class EngineAccumulator(
     fun clear() { m.clear(); gear = null; pendingGear = null }
 
     fun snapshot(now: Long = clock()): EngineState {
-        val speed = get(Pid.SPEED, now)
+        val rawSpeed = get(Pid.SPEED, now)               // as the ECU reports it (factory tyre size)
+        speedCal?.noteObd(now, rawSpeed)
+        val speed = rawSpeed?.let { it * (speedCal?.factor ?: 1.0) }   // true ground speed: display, distance, L/100
         val rpm = get(Pid.RPM, now)
-        gearCapture?.feed(now, rpm, speed)
+        gearCapture?.feed(now, rpm, rawSpeed)            // gear ratios are rpm per RAW km/h, independent of tyre size
         // The 1VD does not report fuel rate: estimate it from rpm x load (calibrated by fill-ups) if a tracker exists.
         val rate = get(Pid.FUEL_RATE, now) ?: fuel?.estimate(rpm, get(Pid.LOAD, now))
         if (lastTick >= 0 && rate != null) {
@@ -166,8 +170,8 @@ class EngineAccumulator(
 
         return EngineState(
             rpm = rpm?.toInt(),
-            speedKmh = speed?.toInt(),
-            gear = gearNow(rpm, speed, now),
+            speedKmh = speed?.let { Math.round(it).toInt() },
+            gear = gearNow(rpm, rawSpeed, now),
             coolantC = get(Pid.COOLANT, now)?.toInt(),
             intakeC = get(Pid.INTAKE, now)?.toInt(),
             loadPct = get(Pid.LOAD, now)?.toInt(),

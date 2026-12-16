@@ -40,6 +40,12 @@ class DashboardViewModel(private val app: Application) : AndroidViewModel(app) {
         val name = "cruiser-crash-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".txt"
         return saveToDownloads(name, "text/plain", za.lc79.dash.util.CrashLog.text().ifEmpty { "No crashes recorded.\n" }.toByteArray())
     }
+    fun exportStartup(): String? {
+        val name = "cruiser-startup-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".txt"
+        val ctx = graph.appContext
+        val head = "service running=${za.lc79.dash.DashService.running}\n"
+        return saveToDownloads(name, "text/plain", (head + za.lc79.dash.util.StartupJournal.text(ctx).ifEmpty { "Journal is empty.\n" }).toByteArray())
+    }
     val updater get() = graph.updater
     val update get() = graph.updater.ui
     fun checkUpdate(repo: String, token: String) { graph.updater.setConfig(repo, token); graph.scope.launch { graph.updater.check() } }
@@ -57,6 +63,11 @@ class DashboardViewModel(private val app: Application) : AndroidViewModel(app) {
     val history get() = graph.history
     val gearRatios get() = graph.gearTable.ratios
     val gearCapture get() = graph.gearCapture.state
+    val speedCal get() = graph.speedCal.ui
+    fun setSpeedCalMode(m: za.lc79.dash.settings.SpeedCalMode) = graph.speedCal.setMode(m)
+    fun nudgeSpeedCal(d: Double) = graph.speedCal.nudgeManual(d)
+    fun freezeSpeedCal() = graph.speedCal.freezeAuto()
+    fun resetSpeedCal() = graph.speedCal.resetLearning()
 
     fun editSettings(f: (za.lc79.dash.settings.AppSettings) -> za.lc79.dash.settings.AppSettings) { settings.edit(f); graph.evalDayNight() }
     fun startGearCapture(g: Int) = graph.gearCapture.start(g, android.os.SystemClock.elapsedRealtime())

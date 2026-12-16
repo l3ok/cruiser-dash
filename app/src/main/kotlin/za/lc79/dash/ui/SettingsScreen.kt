@@ -31,7 +31,7 @@ class SettingsActions(
 )
 
 @Composable
-private fun Choice(text: String, selected: Boolean, onClick: () -> kotlin.Unit) {
+internal fun Choice(text: String, selected: Boolean, onClick: () -> kotlin.Unit) {
     Text(
         text, color = if (selected) C.Text else C.Dim, fontSize = scaledSp(14f), fontFamily = Cond,
         modifier = Modifier.clip(RoundedCornerShape(50))
@@ -61,6 +61,7 @@ fun SettingsScreen(
     victron: za.lc79.dash.settings.VictronConfig = za.lc79.dash.settings.VictronConfig(), victronLink: za.lc79.dash.data.LinkState = za.lc79.dash.data.LinkState.OFF,
     onSaveVictron: (String, String) -> String? = { _, _ -> null },
     places: za.lc79.dash.nav.PlacesUi = za.lc79.dash.nav.PlacesUi(), auth: za.lc79.dash.nav.AuthUi = za.lc79.dash.nav.AuthUi(), drive: DriveActions = DriveActions(),
+    speedCal: za.lc79.dash.settings.SpeedCalUi = za.lc79.dash.settings.SpeedCalUi(), speedCalActions: SpeedCalActions = SpeedCalActions(),
     onClose: () -> kotlin.Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize().background(C.Bg)) {
@@ -108,8 +109,10 @@ fun SettingsScreen(
                         }
                     }
                 }
+                SpeedCalCard(speedCal, speedCalActions)
                 VictronCard(victron, victronLink, onSaveVictron)
                 UpdateCard(update, updateActions)
+                BackgroundCard(diag)
                 DiagCard(crash, diag)
                 DriveCard(places, auth, drive)
                 Card(Modifier.fillMaxWidth()) {

@@ -20,6 +20,8 @@ class DashService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        running = true
+        za.lc79.dash.util.StartupJournal.note(this, "service created")
         registerReceiver(wakeReceiver, android.content.IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_USER_PRESENT)
             addAction(Intent.ACTION_POWER_CONNECTED); addAction(Intent.ACTION_DREAMING_STOPPED)
@@ -31,6 +33,7 @@ class DashService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        za.lc79.dash.util.StartupJournal.note(this, "service start command (${if (intent == null) "restarted by Android after being killed" else "started by the app"})")
         startForeground(1, notification())
         (application as DashApp).graph.start()
         return START_STICKY
@@ -48,11 +51,17 @@ class DashService : Service() {
     }
 
     override fun onDestroy() {
+        running = false
+        za.lc79.dash.util.StartupJournal.note(this, "service destroyed")
         try { unregisterReceiver(wakeReceiver) } catch (_: Exception) {}
         super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    private companion object { const val CHANNEL = "lc79-running" }
+    companion object {
+        private const val CHANNEL = "lc79-running"
+        /** True from onCreate to onDestroy of the service in this process. */
+        @Volatile var running = false
+    }
 }
