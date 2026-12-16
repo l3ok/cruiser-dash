@@ -35,6 +35,7 @@ class DashService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         za.lc79.dash.util.StartupJournal.note(this, "service start command (${if (intent == null) "restarted by Android after being killed" else "started by the app"})")
         startForeground(1, notification())
+        KeepAlive.arm(this)
         (application as DashApp).graph.start()
         return START_STICKY
     }

@@ -63,6 +63,9 @@
         <!-- Safety net: restarts the background service every 15 min if it is not running (survives reboots by itself). -->
         <service android:name=".Watchdog" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
 
+        <!-- Re-arming once-a-minute alarm: brings the service back right after the radio wakes from sleep. -->
+        <receiver android:name=".KeepAliveReceiver" android:exported="false" />
+
         <!-- Bluetooth connection events are still delivered to manifest receivers; they start the service if it is not running. -->
         <receiver android:name=".StartReceiver" android:exported="true">
             <intent-filter>
