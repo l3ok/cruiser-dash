@@ -112,7 +112,7 @@ fun StatTile(
             Label(label, color = if (level == Level.Alert) C.Text else C.Dim)
             Row(verticalAlignment = Alignment.Bottom) {
                 Num(value, size, levelColor(level))
-                Unit(" $unit", size * 0.35f, Modifier.padding(bottom = scaledDp(6f)))
+                Unit(" $unit", maxOf(size * 0.35f, 13f), Modifier.padding(bottom = scaledDp(4f)))
             }
             if (bar != null) {
                 androidx.compose.foundation.layout.Spacer(Modifier.height(scaledDp(4f)))

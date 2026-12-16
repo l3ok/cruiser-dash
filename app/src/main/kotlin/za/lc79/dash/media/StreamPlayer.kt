@@ -78,6 +78,7 @@ class StreamPlayer(private val app: Context, private val scope: CoroutineScope, 
     fun play(st: Station) {
         _ui.value = StreamUi(station = st, loading = true)
         onPlaying()
+        scope.launch { if (ImageCache.load(st.image) != null) main.post { publish() } }
         scope.launch {
             val urls = try { TuneIn.resolve(st.id) } catch (e: Exception) {
                 _ui.value = StreamUi(station = st, error = "Could not reach TuneIn (${e.message}). Is the hotspot on?"); main.post { publish() }; return@launch
@@ -102,7 +103,8 @@ class StreamPlayer(private val app: Context, private val scope: CoroutineScope, 
         val st = u.station
         s.setMetadata(MediaMetadata.Builder()
             .putString(MediaMetadata.METADATA_KEY_TITLE, u.track.ifBlank { st?.name ?: "" })
-            .putString(MediaMetadata.METADATA_KEY_ARTIST, if (u.track.isBlank()) "TuneIn" else st?.name ?: "TuneIn").build())
+            .putString(MediaMetadata.METADATA_KEY_ARTIST, if (u.track.isBlank()) "TuneIn" else st?.name ?: "TuneIn")
+            .apply { st?.image?.let { ImageCache.peek(it) }?.let { putBitmap(MediaMetadata.METADATA_KEY_ART, it) } }.build())
         val state = when { u.error.isNotEmpty() -> PlaybackState.STATE_ERROR; u.playing -> PlaybackState.STATE_PLAYING; u.loading -> PlaybackState.STATE_BUFFERING; else -> PlaybackState.STATE_PAUSED }
         s.setPlaybackState(PlaybackState.Builder().setState(state, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f)
             .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_STOP).build())

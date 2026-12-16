@@ -371,4 +371,19 @@ class ScreenshotTest {
         val tw = za.lc79.dash.media.TwUi(available = true, status = "Tuner connected.", band = 0, freq = 9470, ps = "947", signal = 7, found = found, scanNote = "Scan done: 4 stations", msgs = 42)
         render("media-radio-1024x600", 1024, 600) { DashboardScreen(normal(), BtStatus(BtState.ON), hist, mediaSelected = za.lc79.dash.media.MediaSrc.RADIO, twUi = tw, startScreen = 10) }
     }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun mediaDayAndLargeText() {
+        val n = normal()
+        za.lc79.dash.ui.C.day = true
+        try { render("media-day-1024x600", 1024, 600) { DashboardScreen(n, BtStatus(BtState.ON), hist, mediaNow = playing, mediaSelected = za.lc79.dash.media.MediaSrc.SPOTIFY) } } finally { za.lc79.dash.ui.C.day = false }
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun mediaLargeText() {
+        val n = normal()
+        val old = za.lc79.dash.ui.UiScale.text
+        za.lc79.dash.ui.UiScale.text = 1.3f
+        try { render("media-bigtext-1024x600", 1024, 600) { DashboardScreen(n, BtStatus(BtState.ON), hist, mediaNow = playing, mediaSelected = za.lc79.dash.media.MediaSrc.SPOTIFY) } } finally { za.lc79.dash.ui.UiScale.text = old }
+    }
 }

@@ -18,7 +18,7 @@ data class TwStation(val freq: Int, val name: String, val band: Int = 0)
 data class TwUi(
     val available: Boolean = false, val status: String = "", val band: Int = 0, val freq: Int = 0, val ps: String = "",
     val signal: Int = 0, val searching: Boolean = false, val scanning: Boolean = false, val scanNote: String = "",
-    val presets: List<TwStation> = emptyList(), val found: List<TwStation> = emptyList(), val msgs: Int = 0,
+    val presets: List<TwStation> = emptyList(), val found: List<TwStation> = emptyList(), val msgs: Int = 0, val audioOn: Boolean = false,
 ) {
     val active: Boolean get() = available && freq > 0
     fun freqText(f: Int = freq, b: Int = band) = if (b == 2) "$f kHz" else "%.1f MHz".format(java.util.Locale.US, f / 100.0)
@@ -102,7 +102,7 @@ class TwRadio(private val scope: CoroutineScope, private val kv: KeyValues) {
     /** Takes over the tuner and its audio, the way the factory app does when it comes to the front. */
     private fun audio(): Boolean {
         if (util == null && open() != null) return false
-        if (!audioOn) { w2(40448, 1); w3(40465, 192, 1); audioOn = true }
+        if (!audioOn) { w2(40448, 1); w3(40465, 192, 1); audioOn = true; _ui.value = _ui.value.copy(audioOn = true) }
         return true
     }
 
@@ -113,7 +113,7 @@ class TwRadio(private val scope: CoroutineScope, private val kv: KeyValues) {
     fun tune(freq: Int) { if (!audio()) return; w3(1026, 255, freq) }
     fun preset(slot: Int) { if (!audio()) return; w3(1026, slot, _ui.value.band) }
     fun autoStore() { if (!audio()) return; w3(1025, 0, 0) }
-    fun off() { w3(40465, 192, 128); audioOn = false }
+    fun off() { w3(40465, 192, 128); audioOn = false; _ui.value = _ui.value.copy(audioOn = false) }
     /** Back to the last station (used by the RADIO source button). */
     fun resume() { if (!audio()) return; val f = _ui.value.freq.takeIf { it > 0 } ?: kv.get("twlast")?.toIntOrNull() ?: 0; if (f > 0) tune(f) }
 

@@ -52,7 +52,7 @@ import za.lc79.dash.wifi.WifiUi
 
 private fun f1(x: Float) = String.format(Locale.US, "%.1f", x)
 private const val NA = "--"
-private const val MEDIA_STRIP_DP = 64f
+private const val MEDIA_STRIP_DP = 96f
 
 @Composable
 fun DashboardScreen(
@@ -168,7 +168,7 @@ fun DashboardScreen(
                         BatteryCard(state.battery, Modifier.weight(0.9f).fillMaxWidth())
                     }
                     EngineColumn(state.engine, history, Modifier.weight(1f).fillMaxHeight()) {
-                        MediaStrip(mediaNow, mediaSelected, mediaActions, Modifier.fillMaxWidth().height(scaledDp(MEDIA_STRIP_DP)), twUi) { screen = 10 }
+                        MediaStrip(mediaNow, mediaSelected, mediaActions, Modifier.fillMaxWidth().height(scaledDp(MEDIA_STRIP_DP)), twUi, streamUi) { screen = 10 }
                     }
                 }
             }
@@ -367,13 +367,13 @@ private fun EngineColumn(e: EngineState?, h: History, modifier: Modifier, media:
     val gap = scaledDp(10f)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(gap)) {
         // Boost
-        Card(Modifier.weight(1.3f).fillMaxWidth()) {
+        Card(Modifier.weight(1.35f).fillMaxWidth()) {
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(scaledDp(6f))) {
                 Label("TURBO BOOST")
                 Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Row(verticalAlignment = Alignment.Bottom) {
-                        Num(e?.boostKpa?.toString() ?: NA, 36f)
-                        Unit(" kPa", 14f, Modifier.padding(bottom = scaledDp(5f)))
+                        Num(e?.boostKpa?.toString() ?: NA, 56f)
+                        Unit(" kPa", 18f, Modifier.padding(bottom = scaledDp(10f)))
                     }
                     Sparkline(h.boost, 0f, 150f, C.Red, Modifier.weight(1f).fillMaxHeight().padding(start = scaledDp(14f)))
                 }
@@ -391,8 +391,8 @@ private fun EngineColumn(e: EngineState?, h: History, modifier: Modifier, media:
                 Column {
                     Label("COOLANT", color = if (level == Level.Alert) C.Text else C.Dim)
                     Row(verticalAlignment = Alignment.Bottom) {
-                        Num(gb?.toString() ?: NA, 40f, levelColor(level))
-                        Unit(" °C", 14f, Modifier.padding(bottom = scaledDp(6f)))
+                        Num(gb?.toString() ?: NA, 46f, levelColor(level))
+                        Unit(" °C", 16f, Modifier.padding(bottom = scaledDp(7f)))
                     }
                 }
                 Sparkline(
@@ -402,13 +402,12 @@ private fun EngineColumn(e: EngineState?, h: History, modifier: Modifier, media:
             }
         }
         media()
-        Row(Modifier.weight(0.85f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-            StatTile("FUEL RAIL", e?.fuelRailMpa?.let { f1(it) } ?: NA, "MPa", Modifier.weight(1f).fillMaxHeight(), size = 28f)
-            StatTile("ECU VOLTS", e?.ecuVolts?.let { f1(it) } ?: NA, "V", Modifier.weight(1f).fillMaxHeight(), size = 28f)
-        }
-        Row(Modifier.weight(0.85f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-            StatTile("ENGINE LOAD", e?.loadPct?.toString() ?: NA, "%", Modifier.weight(1f).fillMaxHeight(), size = 28f)
-            StatTile("INTAKE AIR", e?.intakeC?.toString() ?: NA, "°C", Modifier.weight(1f).fillMaxHeight(), size = 28f)
+        // four compact readings in one row (frees the height the media strip needs)
+        Row(Modifier.weight(0.95f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+            StatTile("RAIL", e?.fuelRailMpa?.let { f1(it) } ?: NA, "MPa", Modifier.weight(1f).fillMaxHeight(), size = 30f)
+            StatTile("ECU", e?.ecuVolts?.let { f1(it) } ?: NA, "V", Modifier.weight(1f).fillMaxHeight(), size = 30f)
+            StatTile("LOAD", e?.loadPct?.toString() ?: NA, "%", Modifier.weight(1f).fillMaxHeight(), size = 30f)
+            StatTile("INTAKE", e?.intakeC?.toString() ?: NA, "°C", Modifier.weight(1f).fillMaxHeight(), size = 30f)
         }
     }
 }
