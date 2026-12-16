@@ -106,4 +106,11 @@ class MediaTest {
         val d = SpotifyApi.parseDevices("""{"devices":[{"id":"x","name":"Car","type":"Automobile","is_active":true}]}""")
         assertTrue(d[0].active)
     }
+
+    @Test fun tunerDetectionPicksTheFmTunerNotInternetRadio() {
+        assertTrue(za.lc79.dash.media.RadioProbe.isTunerPackage("com.tw.radio"))
+        assertFalse(za.lc79.dash.media.RadioProbe.isTunerPackage("com.tw.airadio"))
+        assertFalse(za.lc79.dash.media.RadioProbe.isTunerPackage("tunein.player"))
+        assertFalse(za.lc79.dash.media.RadioProbe.isTunerPackage("com.spotify.music"))
+    }
 }

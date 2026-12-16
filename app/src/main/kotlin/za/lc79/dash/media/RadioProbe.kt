@@ -12,11 +12,11 @@ import android.content.pm.PackageManager
 object RadioProbe {
     private val NAME_HINTS = listOf("radio", "fmrad", ".fm", "tuner", "rds", "dab", "spotify", "tunein")
     /** Exact package names seen on Android head units; the generic hints above catch the rest. */
-    private val KNOWN_TUNERS = listOf("com.android.fmradio", "com.sprd.fmradio", "com.syu.radio", "com.microntek.radio", "com.mediatek.fmradio", "com.nxp.radio", "com.hct.radio")
+    private val KNOWN_TUNERS = listOf("com.tw.radio", "com.android.fmradio", "com.sprd.fmradio", "com.syu.radio", "com.microntek.radio", "com.mediatek.fmradio", "com.nxp.radio", "com.hct.radio")
 
     fun isTunerPackage(pkg: String): Boolean {
         val p = pkg.lowercase()
-        if ("tunein" in p || "spotify" in p) return false
+        if ("tunein" in p || "spotify" in p || "airadio" in p) return false   // internet radio apps, not the FM tuner
         return p in KNOWN_TUNERS || listOf("radio", "fmrad", "tuner").any { it in p } || p.endsWith(".fm")
     }
 
@@ -50,6 +50,17 @@ object RadioProbe {
             i.providers?.filter { it.exported }?.forEach { sb.appendLine("  provider ${it.authority}  read=${it.readPermission}") }
         }
         if (hits.isEmpty()) sb.appendLine("no radio/FM/tuner/Spotify/TuneIn packages found")
+        sb.appendLine()
+        sb.appendLine("vendor framework (TW head units drive the tuner through android.tw.john.TWUtil):")
+        try {
+            val k = Class.forName("android.tw.john.TWUtil")
+            sb.appendLine("  TWUtil present, loader=${k.classLoader}")
+            k.declaredMethods.sortedBy { it.name }.forEach { sb.appendLine("  method ${it.name}(${it.parameterTypes.joinToString { t -> t.simpleName }}) : ${it.returnType.simpleName}") }
+        } catch (e: Throwable) { sb.appendLine("  TWUtil not reachable: ${e.javaClass.simpleName} ${e.message}") }
+        for (d in listOf("/system/framework", "/system/app", "/system/priv-app", "/system/lib", "/vendor/lib")) {
+            val n = try { java.io.File(d).list()?.filter { f -> f.lowercase().let { "tw" in it.take(4) || "radio" in it || "fmr" in it || "tuner" in it } }?.sorted() } catch (_: Throwable) { null }
+            sb.appendLine("  $d: ${n?.joinToString(" ") ?: "unreadable"}")
+        }
         sb.appendLine()
         sb.appendLine("media sessions:")
         val ss = hub?.sessions().orEmpty()
