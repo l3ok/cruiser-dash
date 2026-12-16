@@ -127,36 +127,56 @@ class TwRadio(private val scope: CoroutineScope, private val kv: KeyValues) {
             val band = _ui.value.band
             val found = ArrayList<TwStation>()
             _ui.value = _ui.value.copy(scanning = true, scanNote = "Scanning…", found = emptyList())
-            val low = if (band == 2) 522 else 8750
-            tune(low); delay(1500)
-            var guard = 0
-            while (guard++ < 80) {
-                val before = _ui.value.freq
-                seek(true)
-                var waited = 0
-                while (waited < 6000 && _ui.value.freq == before) { delay(200); waited += 200 }   // wait for the new frequency to be reported
-                if (_ui.value.freq == before) break
-                delay(2500)                                                                 // RDS name needs a moment
+            tune(if (band == 2) 522 else 8750); delay(2000)
+            var stalls = 0
+            var step = 0
+            while (step++ < 120 && stalls < 2) {
+                val start = _ui.value.freq
+                note("scan: seek from ${_ui.value.freq}"); seek(true)
+                // 1. the tuner sweeps: wait until the frequency starts moving
+                var t = 0
+                while (t < 8000 && _ui.value.freq == start) { delay(200); t += 200 }
+                if (_ui.value.freq == start) { stalls++; continue }
+                // 2. ...and until it has stayed on one frequency for 1.5 s (a seek reports every step on the way)
+                var last = _ui.value.freq; var stable = 0; t = 0
+                while (t < 25000 && stable < 1500) { delay(250); t += 250; val f = _ui.value.freq; if (f == last) stable += 250 else { last = f; stable = 0 } }
+                // 3. RDS names arrive a few seconds after tuning
+                var n = 0
+                while (n < 5000 && _ui.value.ps.isBlank()) { delay(250); n += 250 }
+                delay(600)
                 val u = _ui.value
-                if (u.freq <= before && found.isNotEmpty()) break                           // wrapped round
+                if (found.isNotEmpty() && u.freq <= found.last().freq) break            // wrapped round to the bottom
                 if (found.any { it.freq == u.freq }) break
+                note("scan: stored ${u.freq} \"${u.ps}\"")
                 found += TwStation(u.freq, u.ps.trim(), u.band)
                 _ui.value = u.copy(found = found.toList(), scanNote = "Scanning… ${found.size} found (${u.freqText()})")
             }
-            save(found)
-            _ui.value = _ui.value.copy(scanning = false, found = found.toList(), scanNote = "Scan done: ${found.size} stations")
+            save(_ui.value.found)
+            _ui.value = _ui.value.copy(scanning = false, scanNote = "Scan done: ${_ui.value.found.size} stations" + if (stalls >= 2) " (tuner stopped moving)" else "")
         }
     }
     fun stopScan() { scanJob?.cancel(); _ui.value = _ui.value.copy(scanning = false, scanNote = "Scan stopped") }
 
     // ------------------------------------------------------------------------------------ incoming
+    private val trace = java.util.ArrayDeque<String>()
+    private fun note(t: String) { synchronized(trace) { trace.addLast(java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.US).format(java.util.Date()) + " " + t); while (trace.size > 300) trace.removeFirst() } }
+    /** Last 300 messages and scan decisions, for the probe report (so a misbehaving scan can be diagnosed). */
+    fun traceText(): String = synchronized(trace) { trace.joinToString("\n") }
+
     internal fun handle(what: Int, a1: Int, a2: Int, obj: Any?) {
+        note("rx what=$what a1=$a1 a2=$a2 obj=${(obj as? String)?.let { "\"$it\"" } ?: obj}")
         var u = _ui.value.copy(msgs = _ui.value.msgs + 1)
         when (what) {
             1025 -> u = when (a1) {
                 0 -> { flags = a2; u.copy(searching = flags and 128 != 0) }
                 1 -> u.copy(band = a2)
-                2 -> { if (a2 > 0) kv.put("twlast", a2.toString()); u.copy(freq = a2, ps = (obj as? String)?.trim().orEmpty()) }
+                2 -> {
+                    if (a2 > 0) kv.put("twlast", a2.toString())
+                    val name = (obj as? String)?.trim().orEmpty()
+                    // a late RDS name fills in the station it belongs to, during or after a scan
+                    val f = if (name.isNotBlank() && u.found.any { it.freq == a2 && it.name != name }) u.found.map { if (it.freq == a2) it.copy(name = name) else it }.also { save(it) } else u.found
+                    u.copy(freq = a2, ps = name, found = f)
+                }
                 3 -> u.copy(signal = a2)
                 else -> u
             }

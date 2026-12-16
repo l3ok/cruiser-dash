@@ -132,4 +132,14 @@ class MediaTest {
         tw.handle(1025, 0, 0, null)
         assertFalse(tw.ui.value.searching)
     }
+
+    @Test fun lateRdsNameFillsAFoundStation() {
+        val kvs = hashMapOf("twfound" to "10230||0")
+        val kv = object : za.lc79.dash.wifi.KeyValues { override fun get(key: String) = kvs[key]; override fun put(key: String, value: String) { kvs[key] = value } }
+        val tw = za.lc79.dash.media.TwRadio(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined), kv)
+        assertEquals("", tw.ui.value.found[0].name)
+        tw.handle(1025, 2, 10230, "5FM")
+        assertEquals("5FM", tw.ui.value.found[0].name)
+        assertTrue(kvs["twfound"]!!.contains("5FM"))
+    }
 }

@@ -93,7 +93,7 @@ class MediaCenter(private val app: Context, private val scope: CoroutineScope, p
 
     fun probe() {
         scope.launch {
-            val r = RadioProbe.report(app, hub)
+            val r = RadioProbe.report(app, hub) + "\n\ntuner message trace:\n" + tw.traceText()
             _radio.value = RadioUi(tunerPkg, r, "Probe done. Uploaded to Drive if signed in.")
             runCatching { uploadReport(r) }
         }
