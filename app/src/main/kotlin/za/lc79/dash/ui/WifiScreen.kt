@@ -216,6 +216,9 @@ internal fun Toggle(text: String, on: Boolean, onChange: (Boolean) -> kotlin.Uni
 
 @Composable
 internal fun TextBox(value: String, onChange: (String) -> kotlin.Unit, hint: String, modifier: Modifier, password: Boolean = false, onDone: (() -> kotlin.Unit)? = null) {
+    val kb = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    val finish = { kb?.hide(); focus.clearFocus(); onDone?.invoke(); kotlin.Unit }   // the keyboard used to stay up after typing
     Box(modifier.clip(RoundedCornerShape(scaledDp(8f))).border(1.dp, C.Border, RoundedCornerShape(scaledDp(8f))).padding(horizontal = scaledDp(10f), vertical = scaledDp(8f))) {
         if (value.isEmpty()) Text(hint, color = C.Dim, fontSize = scaledSp(12f), fontFamily = FontFamily.Monospace)
         BasicTextField(
@@ -223,8 +226,8 @@ internal fun TextBox(value: String, onChange: (String) -> kotlin.Unit, hint: Str
             textStyle = TextStyle(color = C.Text, fontSize = scaledSp(14f), fontFamily = FontFamily.Monospace),
             cursorBrush = SolidColor(C.Red),
             visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
-            keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else KeyboardType.Text, imeAction = if (onDone != null) androidx.compose.ui.text.input.ImeAction.Search else androidx.compose.ui.text.input.ImeAction.Default),
-            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { onDone?.invoke() }, onDone = { onDone?.invoke() }),
+            keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else KeyboardType.Text, imeAction = if (onDone != null) androidx.compose.ui.text.input.ImeAction.Search else androidx.compose.ui.text.input.ImeAction.Done),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { finish() }, onDone = { finish() }),
             modifier = Modifier.fillMaxWidth(),
         )
     }

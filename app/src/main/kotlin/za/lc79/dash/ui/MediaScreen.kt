@@ -75,7 +75,7 @@ data class MediaActions(
     val onSpClient: (String) -> kotlin.Unit = {}, val onSpLoginUrl: () -> String? = { null }, val onSpRedirect: (String) -> Boolean = { false },
     val onSpLogout: () -> kotlin.Unit = {}, val onSpSearch: (String) -> kotlin.Unit = {}, val onSpPlaylists: () -> kotlin.Unit = {},
     val onSpPlay: (SpItem) -> kotlin.Unit = {}, val onSpDevices: () -> kotlin.Unit = {}, val onSpChoose: (za.lc79.dash.media.SpDevice) -> kotlin.Unit = {},
-    val onOpenSpotifyApp: () -> kotlin.Unit = {},
+    val onOpenSpotifyApp: () -> kotlin.Unit = {}, val onOpenUrl: (String) -> kotlin.Unit = {},
 )
 
 // ---------------------------------------------------------------------------------------------- icons
@@ -266,8 +266,10 @@ private fun ListRow(title: String, sub: String, trailing: @Composable () -> kotl
 @Composable
 private fun SearchBar(value: String, onChange: (String) -> kotlin.Unit, hint: String, busy: Boolean, onGo: () -> kotlin.Unit, extra: @Composable () -> kotlin.Unit = {}) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
+        val kb = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+        val focus = androidx.compose.ui.platform.LocalFocusManager.current
         TextBox(value, onChange, hint, Modifier.weight(1f), onDone = onGo)
-        Button(if (busy) "…" else "SEARCH", onGo)
+        Button(if (busy) "…" else "SEARCH") { kb?.hide(); focus.clearFocus(); onGo() }
         extra()
     }
 }
@@ -390,26 +392,48 @@ private fun SpotifyTab(sp: SpotifyUi, a: MediaActions) {
             }
         }
     }
-    loginUrl?.let { url -> SpotifyLogin(url, onRedirect = { u -> val done = a.onSpRedirect(u); if (done) loginUrl = null; done }, onClose = { loginUrl = null }) }
+    loginUrl?.let { url -> SpotifyLogin(url, onRedirect = { u -> val done = a.onSpRedirect(u); if (done) loginUrl = null; done }, onClose = { loginUrl = null }, onBrowser = { a.onOpenUrl(url) }) }
 }
 
 /** Spotify's own login page inside the app (the radio may have no browser); closes itself when Spotify redirects back. */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun SpotifyLogin(url: String, onRedirect: (String) -> Boolean, onClose: () -> kotlin.Unit) {
+private fun SpotifyLogin(url: String, onRedirect: (String) -> Boolean, onClose: () -> kotlin.Unit, onBrowser: () -> kotlin.Unit) {
+    var status by remember { mutableStateOf("loading…") }
+    val engine = remember {
+        try { android.webkit.WebView.getCurrentWebViewPackage()?.let { "${it.packageName} ${it.versionName}" } ?: "no WebView installed" } catch (e: Throwable) { "WebView: ${e.javaClass.simpleName}" }
+    }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
         Column(Modifier.fillMaxSize(0.96f).clip(RoundedCornerShape(12.dp)).background(C.Bg)) {
             Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Spotify login", color = C.Text, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                Column(Modifier.weight(1f)) {
+                    Text("Spotify login", color = C.Text, fontSize = 16.sp)
+                    Text("$status · $engine", color = C.Dim, fontSize = 11.sp, maxLines = 2)
+                }
+                Text("OPEN IN BROWSER", color = C.Text, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, C.Red, RoundedCornerShape(50)).clickable { onBrowser() }.padding(horizontal = 16.dp, vertical = 6.dp))
+                Spacer(Modifier.width(8.dp))
                 Text("CANCEL", color = C.Text, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, C.Red, RoundedCornerShape(50)).clickable { onClose() }.padding(horizontal = 16.dp, vertical = 6.dp))
             }
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
                     WebView(ctx).apply {
+                        setBackgroundColor(android.graphics.Color.WHITE)
                         settings.javaScriptEnabled = true; settings.domStorageEnabled = true
+                        settings.databaseEnabled = true; settings.useWideViewPort = true; settings.loadWithOverviewMode = true
+                        settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                        // An ordinary mobile Chrome identity: the stock "; wv" WebView string makes some login pages render nothing.
+                        settings.userAgentString = "Mozilla/5.0 (Linux; Android 10; Pixel 4) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
+                        webChromeClient = object : android.webkit.WebChromeClient() {
+                            override fun onProgressChanged(view: WebView, p: Int) { if (p < 100) status = "loading $p%" }
+                            override fun onConsoleMessage(m: android.webkit.ConsoleMessage): Boolean { if (m.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR) status = "page error: ${m.message().take(80)}"; return true }
+                        }
                         webViewClient = object : WebViewClient() {
                             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = onRedirect(request.url.toString())
+                            override fun onPageFinished(view: WebView, u: String) { status = "loaded ${android.net.Uri.parse(u).host}" }
+                            override fun onReceivedError(view: WebView, r: WebResourceRequest, e: android.webkit.WebResourceError) { if (r.isForMainFrame) status = "error: ${e.description} (${e.errorCode})" }
+                            override fun onReceivedHttpError(view: WebView, r: WebResourceRequest, e: android.webkit.WebResourceResponse) { if (r.isForMainFrame) status = "HTTP ${e.statusCode}" }
+                            override fun onReceivedSslError(view: WebView, h: android.webkit.SslErrorHandler, e: android.net.http.SslError) { h.cancel(); status = "certificate problem (check the radio's date/time): ${e.primaryError}" }
                         }
                         loadUrl(url)
                     }

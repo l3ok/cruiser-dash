@@ -95,7 +95,7 @@ class MainActivity : ComponentActivity() {
                 },
                 onNext = mc.hub::next, onPrev = mc.hub::prev, onSeek = mc.hub::seek, onQueueItem = mc.hub::playQueueItem,
                 onSwitch = mc::switchTo, onAllowAccess = ::openNavAccessSettings,
-                onOpenRadio = { mc.openRadioApp() }, onProbe = mc::probe, onExportTuner = mc::exportTunerFiles,
+                onOpenRadio = { mc.openRadioApp() }, onProbe = mc::probe, onOpenUrl = ::openInBrowser, onExportTuner = mc::exportTunerFiles,
                 onTuneSearch = mc::tuneSearch, onPlayStation = mc::playStation, onToggleFav = mc::toggleFavourite, onStopStream = mc.stream::stop,
                 onSpClient = mc::spSetClient, onSpLoginUrl = mc::spLoginUrl, onSpRedirect = mc::spOnRedirect,
                 onSpLogout = mc::spLogout, onSpSearch = mc::spSearch, onSpPlaylists = mc::spPlaylists,
@@ -193,6 +193,18 @@ class MainActivity : ComponentActivity() {
     private fun openNavAccessSettings() {
         try { startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
         catch (_: Exception) { vm.nav.log.add("! this head unit has no 'Notification access' settings screen") }
+    }
+
+    /** Spotify login in the radio's own browser (if it has one); Spotify then redirects to cruiserdash://callback, handled in [onNewIntent]. */
+    private fun openInBrowser(url: String) {
+        try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)) }
+        catch (e: Exception) { android.widget.Toast.makeText(this, "This radio has no web browser.", android.widget.Toast.LENGTH_LONG).show() }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.data?.toString()?.takeIf { it.startsWith(za.lc79.dash.media.SpotifyAuth.REDIRECT) }?.let { vm.media.spOnRedirect(it) }
     }
 
     private fun openMaps() {
