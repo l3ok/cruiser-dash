@@ -4,6 +4,8 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import za.lc79.dash.wifi.KeyValues
 
 /**
@@ -17,6 +19,8 @@ class RecordingUploader(
     private val kv: KeyValues,
     private val clock: () -> Long = { System.currentTimeMillis() },
 ) {
+    private val gate = Mutex()   // two overlapping runs (timer + UPLOAD NOW) both saw "not there yet" and created the same file twice
+
     class Source(val dir: File, val prefix: String, val sub: String)
 
     companion object {
@@ -41,7 +45,9 @@ class RecordingUploader(
     }
 
     /** Returns a message for the screen. Does nothing (returns "") when it is not allowed to upload. */
-    suspend fun run(force: Boolean): String {
+    suspend fun run(force: Boolean): String = gate.withLock { runLocked(force) }
+
+    private suspend fun runLocked(force: Boolean): String {
         if (!planner.signedIn() || (!force && !planner.recordingsOn())) return ""
         val now = clock()
         var sent = 0
