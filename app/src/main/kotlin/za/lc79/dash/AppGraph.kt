@@ -132,6 +132,10 @@ class AppGraph(private val app: DashApp) {
         loop("bluetooth guard") { guard.run() }
         loop("victron") { victron.run() }
         loop("obd") { obd.run() }
+        loop("link journal") {
+            var last: LinkState? = null
+            obd.link.collect { st -> if (st != last) { last = st; za.lc79.dash.util.StartupJournal.note(app, "OBD link: $st") } }
+        }
         wifi.start(scope)
         loop("history") { historyAndRecorderLoop() }
         loop("day/night") { dayNightLoop() }
