@@ -7,10 +7,12 @@ import za.lc79.dash.wifi.KeyValues
 
 enum class ThemeMode { AUTO, DAY, NIGHT }
 
+const val MIN_BRIGHTNESS_PCT = 20
+
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.AUTO,
     val dayBrightnessPct: Int = 100,
-    val nightBrightnessPct: Int = 5,
+    val nightBrightnessPct: Int = 25,
     /** 0 = original size, 1 = one step up (default), 2 = two steps up. */
     val textStep: Int = 1,
     /** Start the detailed trip CSV on its own when the engine runs, and stop it when the engine has been off a while. */
@@ -20,7 +22,8 @@ data class AppSettings(
     val lon: Double = 28.05,
 ) {
     val textScale: Float get() = when (textStep) { 0 -> 1.0f; 1 -> 1.12f; else -> 1.25f }
-    fun brightness(night: Boolean): Float = (if (night) nightBrightnessPct else dayBrightnessPct).coerceIn(1, 100) / 100f
+    /** Never below [MIN_BRIGHTNESS_PCT]: this radio's backlight goes fully black at very low levels and only an off/on brings it back. */
+    fun brightness(night: Boolean): Float = (if (night) nightBrightnessPct else dayBrightnessPct).coerceIn(MIN_BRIGHTNESS_PCT, 100) / 100f
 }
 
 class SettingsStore(private val kv: KeyValues) {
@@ -30,7 +33,7 @@ class SettingsStore(private val kv: KeyValues) {
     private fun load() = AppSettings(
         themeMode = kv.get("theme")?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.AUTO,
         dayBrightnessPct = kv.get("dayB")?.toIntOrNull()?.coerceIn(1, 100) ?: 100,
-        nightBrightnessPct = kv.get("nightB")?.toIntOrNull()?.coerceIn(1, 100) ?: 5,
+        nightBrightnessPct = kv.get("nightB")?.toIntOrNull()?.coerceIn(1, 100) ?: 25,
         textStep = kv.get("text")?.toIntOrNull()?.coerceIn(0, 2) ?: 1,
         autoRecord = kv.get("auto") != "0",
         lat = kv.get("lat")?.toDoubleOrNull() ?: -26.2,

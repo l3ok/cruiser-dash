@@ -25,6 +25,13 @@ class NavListener : NotificationListenerService() {
 
     override fun onListenerConnected() {
         nav.setListener(true, "bound by Android")
+        // Android binds this service by itself right after boot, even when BOOT_COMPLETED never reaches the app,
+        // so it is the earliest reliable moment to get the background service (OBD, Victron, Wi-Fi) going.
+        if (!za.lc79.dash.DashService.running) {
+            za.lc79.dash.util.StartupJournal.note(this, "service was NOT running; starting it from the notification listener")
+            try { androidx.core.content.ContextCompat.startForegroundService(this, android.content.Intent(this, za.lc79.dash.DashService::class.java)) }
+            catch (e: Exception) { za.lc79.dash.util.StartupJournal.note(this, "! could not start the service from the listener: ${e.message}") }
+        }
         try {
             val all = activeNotifications ?: emptyArray()
             nav.log.add("${all.size} notifications active, ${all.count { it.packageName == MAPS }} from Google Maps")
