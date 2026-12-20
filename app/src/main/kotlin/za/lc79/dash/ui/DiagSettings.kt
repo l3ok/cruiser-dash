@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.clickable
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,7 +55,6 @@ fun BackgroundCard(a: DiagActions) {
     val exempt = remember(tick) {
         try { (ctx.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager).isIgnoringBatteryOptimizations(ctx.packageName) } catch (_: Exception) { false }
     }
-    val lines = remember(tick) { za.lc79.dash.util.StartupJournal.lines(ctx).takeLast(6) }
     Card(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
             Label("BACKGROUND START", size = 13f)
@@ -65,7 +66,6 @@ fun BackgroundCard(a: DiagActions) {
                 if (exempt) "Battery optimisation: app is exempt." else "Battery optimisation: not exempt. Allow it so the radio does not freeze the app in the background.",
                 size = 12f, color = if (exempt) C.Ok else C.Warn,
             )
-            lines.forEach { Label(it, size = 11f) }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (!exempt) {
                     Button("ALLOW BACKGROUND RUNNING") {
@@ -78,10 +78,56 @@ fun BackgroundCard(a: DiagActions) {
                     }
                     Spacer(Modifier.width(scaledDp(8f)))
                 }
-                Button("REFRESH") { tick++ }
-                Spacer(Modifier.width(scaledDp(8f)))
-                Button("EXPORT START LOG") { msg = a.onExportStartup()?.let { "Saved Downloads/$it" } ?: "Export failed" }
-                Spacer(Modifier.width(scaledDp(10f)))
+                if (msg.isNotEmpty()) Label(msg, size = 12f, color = C.Ok)
+            }
+        }
+    }
+}
+
+class DebugActions(
+    val onObdLog: () -> kotlin.Unit = {},
+    val onNavLog: () -> kotlin.Unit = {},
+    val onRadioProbe: () -> kotlin.Unit = {},
+    val onExportSystem: () -> kotlin.Unit = {},
+    val radioMessage: String = "",
+)
+
+/** Everything meant for finding faults rather than driving: logs, exports and probes. Collapsed until opened. */
+@Composable
+fun DebugCard(c: CrashSummary, a: DiagActions, d: DebugActions) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var open by remember { mutableStateOf(false) }
+    var tick by remember { mutableStateOf(0) }
+    var msg by remember { mutableStateOf("") }
+    Card(Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
+            Label((if (open) "▾ " else "▸ ") + "DEBUG", Modifier.fillMaxWidth().clickable { open = !open }, size = 13f)
+            if (open) {
+                Label("Logs, exports and probes for finding faults. Exports upload to the Drive logs folder when signed in.", size = 12f)
+                Label(
+                    if (c.count == 0) "No crashes recorded." else "${c.count} crash record${if (c.count == 1) "" else "s"}. Latest: ${c.last}",
+                    size = 12f, color = if (c.count == 0) C.Ok else C.Warn,
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Button("EXPORT CRASH LOG") { msg = a.onExport()?.let { "Saved Downloads/$it" } ?: "Export failed" }
+                    Spacer(Modifier.width(scaledDp(8f)))
+                    if (c.count > 0) { Button("CLEAR CRASHES") { a.onClear(); msg = "Cleared." }; Spacer(Modifier.width(scaledDp(8f))) }
+                    Button("EXPORT START LOG") { msg = a.onExportStartup()?.let { "Saved Downloads/$it" } ?: "Export failed" }
+                }
+                key(tick) { za.lc79.dash.util.StartupJournal.lines(ctx).takeLast(8).forEach { Label(it, size = 11f) } }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Button("REFRESH START LOG") { tick++ }
+                    Spacer(Modifier.width(scaledDp(8f)))
+                    Button("OBD LOG / SCANS", d.onObdLog)
+                    Spacer(Modifier.width(scaledDp(8f)))
+                    Button("MAPS NAV LOG", d.onNavLog)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Button("RADIO PROBE", d.onRadioProbe)
+                    Spacer(Modifier.width(scaledDp(8f)))
+                    Button("EXPORT SYSTEM FILES", d.onExportSystem)
+                }
+                if (d.radioMessage.isNotBlank()) Label(d.radioMessage, size = 12f, color = C.Warn)
                 if (msg.isNotEmpty()) Label(msg, size = 12f, color = C.Ok)
             }
         }

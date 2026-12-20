@@ -317,14 +317,13 @@ private fun SearchBar(value: String, onChange: (String) -> kotlin.Unit, hint: St
 @Composable
 private fun RadioTab(now: NowPlaying, radio: RadioUi, a: MediaActions, tw: za.lc79.dash.media.TwUi) {
     androidx.compose.runtime.DisposableEffect(Unit) { a.onTwShown(true); onDispose { a.onTwShown(false) } }
-    var diag by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
         if (tw.available) FmTuner(tw, a)
         else Card(Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(scaledDp(6f))) {
                 Label("DEVICE RADIO (FM TUNER)", size = 14f, color = C.Text)
                 Label(tw.status.ifBlank { "Connecting to the tuner…" }, size = 13f, color = C.Warn)
-                Label(if (radio.tunerPkg != null) "Factory tuner app: ${radio.tunerPkg}" else "No tuner app found yet. Open DIAGNOSTICS and tap PROBE.", size = 12f)
+                Label(if (radio.tunerPkg != null) "Factory tuner app: ${radio.tunerPkg}" else "No tuner app found yet. Settings → Debug → RADIO PROBE.", size = 12f)
                 if (radio.tunerPkg != null) Row(horizontalArrangement = Arrangement.spacedBy(scaledDp(8f))) { Button("OPEN TUNER APP", a.onOpenRadio) }
             }
         }
@@ -335,22 +334,6 @@ private fun RadioTab(now: NowPlaying, radio: RadioUi, a: MediaActions, tw: za.lc
                     Label("STATIONS FROM THE TUNER APP", size = 13f)
                     tunerQueue.forEachIndexed { i, n -> ListRow(n, "", { Button("TUNE") { a.onQueueItem(i) } }) { a.onQueueItem(i) } }
                 }
-            }
-        }
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { diag = !diag }.padding(vertical = scaledDp(6f)), verticalAlignment = Alignment.CenterVertically) {
-            Label((if (diag) "▾ " else "▸ ") + "DIAGNOSTICS", size = 12f)
-        }
-        if (diag) Card(Modifier.fillMaxWidth()) {
-            Column(verticalArrangement = Arrangement.spacedBy(scaledDp(6f))) {
-                if (tw.status.isNotBlank()) Label(tw.status + if (tw.available) "  ·  ${tw.msgs} messages from the tuner" else "", size = 12f)
-                if (radio.tunerPkg != null) Label("Factory tuner app: ${radio.tunerPkg}", size = 12f)
-                Row(horizontalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
-                    if (radio.tunerPkg != null) Button("OPEN TUNER APP", a.onOpenRadio)
-                    Button("PROBE", a.onProbe)
-                    Button("EXPORT SYSTEM FILES", a.onExportTuner)
-                }
-                if (radio.message.isNotBlank()) Label(radio.message, size = 12f, color = C.Warn)
-                if (radio.report.isNotBlank()) Text(radio.report.lines().take(60).joinToString("\n"), color = C.Dim, fontSize = scaledSp(11f), fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
             }
         }
     }

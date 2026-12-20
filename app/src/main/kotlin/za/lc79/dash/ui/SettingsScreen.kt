@@ -62,6 +62,7 @@ fun SettingsScreen(
     onSaveVictron: (String, String) -> String? = { _, _ -> null },
     places: za.lc79.dash.nav.PlacesUi = za.lc79.dash.nav.PlacesUi(), auth: za.lc79.dash.nav.AuthUi = za.lc79.dash.nav.AuthUi(), drive: DriveActions = DriveActions(),
     speedCal: za.lc79.dash.settings.SpeedCalUi = za.lc79.dash.settings.SpeedCalUi(), speedCalActions: SpeedCalActions = SpeedCalActions(),
+    debug: DebugActions = DebugActions(),
     onClose: () -> kotlin.Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize().background(C.Bg)) {
@@ -113,7 +114,6 @@ fun SettingsScreen(
                 VictronCard(victron, victronLink, onSaveVictron)
                 UpdateCard(update, updateActions)
                 BackgroundCard(diag)
-                DiagCard(crash, diag)
                 DriveCard(places, auth, drive)
                 Card(Modifier.fillMaxWidth()) {
                     Column(verticalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
@@ -130,6 +130,7 @@ fun SettingsScreen(
                         Label("Everything runs and is saved on this device; nothing has to be uploaded.", size = 12f)
                     }
                 }
+                DebugCard(crash, diag, debug)
                 Label(
                     "Cruiser Dash ${update.current} · free software under the GNU GPL v3.0, with no warranty · source: github.com/l3ok/cruiser-dash · " +
                         "Toyota and Land Cruiser are Toyota's trademarks; this app is not affiliated with Toyota.",
