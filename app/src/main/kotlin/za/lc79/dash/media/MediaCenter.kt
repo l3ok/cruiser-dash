@@ -103,7 +103,8 @@ class MediaCenter(private val app: Context, private val scope: CoroutineScope, p
     fun exportTunerFiles() {
         _radio.value = _radio.value.copy(message = "Collecting tuner files…")
         scope.launch {
-            val files = RadioProbe.exportableFiles(app)
+            runCatching { uploadReport(RadioProbe.bootReport(app)) }
+            val files = RadioProbe.exportableFiles(app) + RadioProbe.bootApks(app)
             if (files.isEmpty()) { _radio.value = _radio.value.copy(message = "No readable tuner files found."); return@launch }
             var parts = 0; var failed = 0
             for (f in files) {
@@ -111,7 +112,7 @@ class MediaCenter(private val app: Context, private val scope: CoroutineScope, p
                 val chunk = 4 * 1024 * 1024
                 val n = (bytes.size + chunk - 1) / chunk
                 for (i in 0 until n) {
-                    val name = "tuner-${f.parentFile?.name.orEmpty()}-${f.name}" + if (n > 1) ".part%02d".format(i + 1) else ""
+                    val name = "sys-${f.parentFile?.name.orEmpty()}-${f.name}" + if (n > 1) ".part%02d".format(i + 1) else ""
                     val r = uploadFile(name, bytes.copyOfRange(i * chunk, minOf(bytes.size, (i + 1) * chunk)))
                     if (r == null || !r.startsWith("Uploaded")) failed++ else parts++
                     _radio.value = _radio.value.copy(message = "Uploaded $parts file parts…")

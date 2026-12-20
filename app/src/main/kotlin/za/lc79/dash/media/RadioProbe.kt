@@ -92,4 +92,61 @@ object RadioProbe {
 
     /** Names of every installed com.tw.* / android.tw.* package (the TW head-unit stack). */
     fun twPackages(c: Context): List<String> = installed(c).map { it.packageName }.filter { it.startsWith("com.tw.") || it.startsWith("android.tw") || it.startsWith("com.flyview") }.sorted()
+
+    /** Who the system would wake at power-up and how: receivers for the boot/ignition broadcasts, HOME apps, boot-related settings, properties. */
+    fun bootReport(c: Context): String {
+        val pm = c.packageManager
+        val sb = StringBuilder("Cruiser Dash boot probe ${android.os.Build.MODEL} sdk ${android.os.Build.VERSION.SDK_INT}\n")
+        fun sh(cmd: String): String = try {
+            val p = Runtime.getRuntime().exec(arrayOf("sh", "-c", cmd)); val t = p.inputStream.bufferedReader().readText(); p.waitFor(); t
+        } catch (e: Throwable) { "(failed: ${e.message})" }
+        for (a in listOf("android.intent.action.BOOT_COMPLETED", "android.intent.action.LOCKED_BOOT_COMPLETED", "android.intent.action.QUICKBOOT_POWERON",
+            "com.unisound.intent.action.ACC_ON", "com.unisound.intent.action.ACC_OFF", "android.intent.action.USER_PRESENT", "android.intent.action.ACTION_POWER_CONNECTED")) {
+            sb.append("\n== receivers for $a\n")
+            try { pm.queryBroadcastReceivers(android.content.Intent(a), 0).forEach { sb.append(" ${it.activityInfo.packageName}/${it.activityInfo.name}\n") } } catch (e: Throwable) { sb.append(" failed: ${e.message}\n") }
+        }
+        sb.append("\n== HOME activities\n")
+        try { pm.queryIntentActivities(android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME), 0).forEach { sb.append(" ${it.activityInfo.packageName}/${it.activityInfo.name}\n") } } catch (_: Throwable) {}
+        sb.append("\n== notification listeners / accessibility (enabled)\n")
+        sb.append(" listeners=${android.provider.Settings.Secure.getString(c.contentResolver, "enabled_notification_listeners")}\n")
+        sb.append(" accessibility=${android.provider.Settings.Secure.getString(c.contentResolver, "enabled_accessibility_services")}\n")
+        for ((name, uri) in listOf("global" to android.provider.Settings.Global.CONTENT_URI, "secure" to android.provider.Settings.Secure.CONTENT_URI, "system" to android.provider.Settings.System.CONTENT_URI)) {
+            sb.append("\n== settings $name (boot/auto/acc/tw/launch/start/sleep/power/standby)\n")
+            try {
+                c.contentResolver.query(uri, arrayOf("name", "value"), null, null, null)?.use { cur ->
+                    val re = Regex("boot|auto|acc|tw|launch|start|sleep|power|standby|whitelist|keep", RegexOption.IGNORE_CASE)
+                    while (cur.moveToNext()) { val n = cur.getString(0) ?: continue; if (re.containsMatchIn(n)) sb.append(" $n=${cur.getString(1)?.take(200)}\n") }
+                }
+            } catch (e: Throwable) { sb.append(" failed: ${e.message}\n") }
+        }
+        sb.append("\n== getprop (selected)\n").append(sh("getprop | grep -i -E 'boot|acc|tw|sleep|sprd|build.fingerprint|quick|hibernat|autorun|launch'"))
+        sb.append("\n== running processes\n").append(sh("ps -A 2>/dev/null | head -150"))
+        sb.append("\n== system apps (com.tw*, unisound, launcher, sprd, persistent)\n")
+        installed(c).filter { val n = it.packageName; n.startsWith("com.tw") || n.startsWith("android.tw") || n.contains("unisound") || n.contains("launcher", true) || n.contains("sprd") || n.contains("flyview") || n.contains("eckom") || n.contains("xtlibrary") }.sortedBy { it.packageName }.forEach {
+            val ai = it.applicationInfo
+            sb.append(" ${it.packageName} v${it.versionName} ${ai?.sourceDir} persistent=${ai != null && (ai.flags and android.content.pm.ApplicationInfo.FLAG_PERSISTENT) != 0} uid=${ai?.uid}\n")
+        }
+        sb.append("\n== /system/etc/permissions + default-permissions + sysconfig hits\n").append(sh("ls /system/etc/permissions /system/etc/sysconfig /system/etc/default-permissions /vendor/etc/permissions 2>/dev/null | grep -i -E 'tw|unisound|launcher|white|auto|boot' | head -50"))
+        sb.append("\n== /system/priv-app, /system/app names (tw/launcher)\n").append(sh("ls /system/priv-app /system/app /vendor/app /product/app /product/priv-app 2>/dev/null | grep -i -E 'tw|launcher|unisound|boot|auto|keep|manager|float' | head -60"))
+        return sb.toString()
+    }
+
+    /** APKs of the launcher / TW system packages that handle HOME or boot broadcasts (the firmware logic that decides what starts at power-up). */
+    fun bootApks(c: Context): List<java.io.File> {
+        val pm = c.packageManager
+        val pk = LinkedHashSet<String>()
+        try { pm.queryIntentActivities(android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME), 0).forEach { pk += it.activityInfo.packageName } } catch (_: Throwable) {}
+        for (a in listOf("android.intent.action.BOOT_COMPLETED", "com.unisound.intent.action.ACC_ON")) try { pm.queryBroadcastReceivers(android.content.Intent(a), 0).forEach { pk += it.activityInfo.packageName } } catch (_: Throwable) {}
+        pk += installed(c).map { it.packageName }.filter { it.startsWith("com.tw") && !it.startsWith("com.tw.radio") }
+        val out = ArrayList<java.io.File>()
+        var total = 0L
+        for (p in pk) {
+            if (p == c.packageName) continue
+            val ai = try { pm.getApplicationInfo(p, 0) } catch (_: Exception) { continue }
+            if ((ai.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) == 0) continue
+            val f = java.io.File(ai.sourceDir)
+            if (f.canRead() && f.length() in 1..25_000_000L && total + f.length() < 120_000_000L) { out += f; total += f.length() }
+        }
+        return out
+    }
 }

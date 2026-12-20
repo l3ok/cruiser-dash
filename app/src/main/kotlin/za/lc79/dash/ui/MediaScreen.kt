@@ -347,7 +347,7 @@ private fun RadioTab(now: NowPlaying, radio: RadioUi, a: MediaActions, tw: za.lc
                 Row(horizontalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
                     if (radio.tunerPkg != null) Button("OPEN TUNER APP", a.onOpenRadio)
                     Button("PROBE", a.onProbe)
-                    Button("EXPORT TUNER FILES", a.onExportTuner)
+                    Button("EXPORT SYSTEM FILES", a.onExportTuner)
                 }
                 if (radio.message.isNotBlank()) Label(radio.message, size = 12f, color = C.Warn)
                 if (radio.report.isNotBlank()) Text(radio.report.lines().take(60).joinToString("\n"), color = C.Dim, fontSize = scaledSp(11f), fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
