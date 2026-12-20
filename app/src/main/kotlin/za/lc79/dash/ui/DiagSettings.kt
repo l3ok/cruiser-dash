@@ -89,6 +89,7 @@ class DebugActions(
     val onNavLog: () -> kotlin.Unit = {},
     val onRadioProbe: () -> kotlin.Unit = {},
     val onExportSystem: () -> kotlin.Unit = {},
+    val onReportOnly: () -> kotlin.Unit = {},
     val onOpenDevOptions: () -> kotlin.Unit = {},
     val radioMessage: String = "",
 )
@@ -125,6 +126,8 @@ fun DebugCard(c: CrashSummary, a: DiagActions, d: DebugActions) {
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Button("RADIO PROBE", d.onRadioProbe)
+                    Spacer(Modifier.width(scaledDp(8f)))
+                    Button("REPORT ONLY", d.onReportOnly)
                     Spacer(Modifier.width(scaledDp(8f)))
                     Button("EXPORT SYSTEM FILES", d.onExportSystem)
                 }

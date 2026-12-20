@@ -99,6 +99,15 @@ class MediaCenter(private val app: Context, private val scope: CoroutineScope, p
         }
     }
 
+    /** Just the boot/user-restriction/device-owner report — seconds, not minutes. Use EXPORT SYSTEM FILES only when the APKs themselves are needed. */
+    fun exportReportOnly() {
+        _radio.value = _radio.value.copy(message = "Collecting the report…")
+        scope.launch {
+            val ok = runCatching { uploadReport(RadioProbe.bootReport(app)) }.isSuccess
+            _radio.value = _radio.value.copy(message = if (ok) "Report uploaded to Drive." else "Report upload failed (sign in to Drive in Settings?)")
+        }
+    }
+
     /** Copies the tuner app's APK and the TW framework jars to Drive (in 4 MB parts: Drive's simple upload is limited). */
     fun exportTunerFiles() {
         _radio.value = _radio.value.copy(message = "Collecting tuner files…")

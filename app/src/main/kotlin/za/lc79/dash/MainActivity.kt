@@ -98,7 +98,7 @@ class MainActivity : ComponentActivity() {
                 onSwitch = mc::switchTo, onAllowAccess = ::openNavAccessSettings,
                 onOpenRadio = { mc.openRadioApp() }, onProbe = mc::probe,
                 onTwShown = mc::radioShown, onTwSeek = mc.tw::seek, onTwStep = mc.tw::step, onTwBand = mc.tw::setBand, onTwTune = mc.tw::tune,
-                onTwPreset = mc.tw::preset, onTwScan = mc.tw::scan, onTwStopScan = mc.tw::stopScan, onTwAuto = mc.tw::autoStore, onTwOff = mc.tw::off, onTwResume = mc.tw::resume, onOpenUrl = ::openInBrowser, onExportTuner = mc::exportTunerFiles,
+                onTwPreset = mc.tw::preset, onTwScan = mc.tw::scan, onTwStopScan = mc.tw::stopScan, onTwAuto = mc.tw::autoStore, onTwOff = mc.tw::off, onTwResume = mc.tw::resume, onOpenUrl = ::openInBrowser, onExportTuner = mc::exportTunerFiles, onReportOnly = mc::exportReportOnly,
                 onTuneSearch = mc::tuneSearch, onPlayStation = mc::playStation, onToggleFav = mc::toggleFavourite, onStopStream = mc.stream::stop,
                 onSpClient = mc::spSetClient, onSpLoginUrl = mc::spLoginUrl, onSpRedirect = mc::spOnRedirect,
                 onSpLogout = mc::spLogout, onSpSearch = mc::spSearch, onSpPlaylists = mc::spPlaylists,

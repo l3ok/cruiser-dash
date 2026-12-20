@@ -122,6 +122,23 @@ object RadioProbe {
         sb.append("\n== adb / usb / developer state\n")
         for (k in listOf("adb_enabled", "development_settings_enabled", "usb_mass_storage_enabled")) sb.append(" global.$k=${android.provider.Settings.Global.getString(c.contentResolver, k)}\n")
         sb.append(sh("getprop | grep -i -E 'adb|usb|debug|secure|ro.build.type|ro.debuggable|persist.sys'"))
+        sb.append("\n== user restrictions (what would make USB debugging snap back off)\n")
+        try {
+            val um = c.getSystemService(Context.USER_SERVICE) as android.os.UserManager
+            val b = um.userRestrictions
+            if (b.isEmpty) sb.append(" none active\n")
+            for (k in b.keySet()) if (b.getBoolean(k)) sb.append(" $k=true" + if (k == android.os.UserManager.DISALLOW_DEBUGGING_FEATURES) "   <-- this is the one that blocks USB debugging\n" else "\n")
+        } catch (e: Throwable) { sb.append(" failed: ${e.message}\n") }
+        sb.append("\n== device owner / profile owner (who could be imposing that restriction)\n")
+        try {
+            val dpm = c.getSystemService(Context.DEVICE_POLICY_SERVICE) as android.app.admin.DevicePolicyManager
+            sb.append(" this app sees itself as device owner=${dpm.isDeviceOwnerApp(c.packageName)}\n")
+            for (p in installed(c).map { it.packageName }.distinct()) {
+                val owner = try { dpm.isDeviceOwnerApp(p) } catch (_: Throwable) { false }
+                val profOwner = try { dpm.isProfileOwnerApp(p) } catch (_: Throwable) { false }
+                if (owner || profOwner) sb.append(" $p: deviceOwner=$owner profileOwner=$profOwner\n")
+            }
+        } catch (e: Throwable) { sb.append(" failed: ${e.message}\n") }
         sb.append("\n== activities/services/receivers with factory|engineer|adb|debug|password in name (system apps)\n")
         try {
             pm.getInstalledPackages(PackageManager.GET_ACTIVITIES or PackageManager.GET_SERVICES or PackageManager.GET_RECEIVERS).filter { (it.applicationInfo?.flags ?: 0) and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0 }.forEach { pi ->

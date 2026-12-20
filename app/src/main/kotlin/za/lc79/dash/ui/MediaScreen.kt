@@ -69,7 +69,7 @@ data class MediaActions(
     val onPlayPause: () -> kotlin.Unit = {}, val onNext: () -> kotlin.Unit = {}, val onPrev: () -> kotlin.Unit = {},
     val onSeek: (Long) -> kotlin.Unit = {}, val onQueueItem: (Int) -> kotlin.Unit = {},
     val onSwitch: (MediaSrc) -> String? = { null }, val onAllowAccess: () -> kotlin.Unit = {},
-    val onOpenRadio: () -> kotlin.Unit = {}, val onProbe: () -> kotlin.Unit = {}, val onExportTuner: () -> kotlin.Unit = {},
+    val onOpenRadio: () -> kotlin.Unit = {}, val onProbe: () -> kotlin.Unit = {}, val onExportTuner: () -> kotlin.Unit = {}, val onReportOnly: () -> kotlin.Unit = {},
     val onTuneSearch: (String) -> kotlin.Unit = {}, val onPlayStation: (Station) -> kotlin.Unit = {}, val onToggleFav: (Station) -> kotlin.Unit = {},
     val onStopStream: () -> kotlin.Unit = {},
     val onSpClient: (String) -> kotlin.Unit = {}, val onSpLoginUrl: () -> String? = { null }, val onSpRedirect: (String) -> Boolean = { false },
