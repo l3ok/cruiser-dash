@@ -109,6 +109,7 @@ fun DashboardScreen(
     mediaActions: MediaActions = MediaActions(),
     twUi: za.lc79.dash.media.TwUi = za.lc79.dash.media.TwUi(),
     startScreen: Int = 0,
+    onOpenDevOptions: () -> kotlin.Unit = {},
 ) {
     var screen by remember { mutableStateOf(startScreen) }          // 10 media, 0 dashboard, 1 OBD log, 2 fuel, 3 Wi-Fi, 4 settings, 5 gear calibration, 6 trips, 7 navigation (favourites + holiday), 8 navigation log, 9 fault codes
     if (screen == 10) {
@@ -124,7 +125,7 @@ fun DashboardScreen(
         return
     }
     if (screen == 4) {
-        SettingsScreen(settings, night, canWriteSettings, settingsActions, onFuelCal = { screen = 2 }, onGearCal = { screen = 5 }, onWifi = { screen = 3 }, onFaults = { screen = 9 }, crash = crash, diag = diag, update = update, updateActions = updateActions, victron = victron, victronLink = state.batteryLink, onSaveVictron = onSaveVictron, places = places, auth = auth, drive = driveActions, speedCal = speedCal, speedCalActions = speedCalActions, debug = DebugActions(onObdLog = { if (log != null) screen = 1 }, onNavLog = { screen = 8 }, onRadioProbe = mediaActions.onProbe, onExportSystem = mediaActions.onExportTuner, radioMessage = radioUi.message)) { screen = 0 }
+        SettingsScreen(settings, night, canWriteSettings, settingsActions, onFuelCal = { screen = 2 }, onGearCal = { screen = 5 }, onWifi = { screen = 3 }, onFaults = { screen = 9 }, crash = crash, diag = diag, update = update, updateActions = updateActions, victron = victron, victronLink = state.batteryLink, onSaveVictron = onSaveVictron, places = places, auth = auth, drive = driveActions, speedCal = speedCal, speedCalActions = speedCalActions, debug = DebugActions(onObdLog = { if (log != null) screen = 1 }, onNavLog = { screen = 8 }, onRadioProbe = mediaActions.onProbe, onExportSystem = mediaActions.onExportTuner, onOpenDevOptions = onOpenDevOptions, radioMessage = radioUi.message)) { screen = 0 }
         return
     }
     if (screen == 7) {

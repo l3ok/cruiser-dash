@@ -147,6 +147,7 @@ class MainActivity : ComponentActivity() {
                 crash = crashUi, diag = DiagActions(onExport = vm::exportCrashes, onClear = vm::clearCrashes, onExportStartup = vm::exportStartup),
                 speedCal = speedCalUi,
                 mediaNow = mediaNow, mediaSelected = mediaSel, tuneUi = tuneUi, streamUi = streamUi, spotifyUi = spUi, radioUi = radioUi, mediaActions = mediaActions, twUi = twUi,
+                onOpenDevOptions = ::openDeveloperOptions,
                 speedCalActions = za.lc79.dash.ui.SpeedCalActions(onMode = vm::setSpeedCalMode, onNudge = vm::nudgeSpeedCal, onFreeze = vm::freezeSpeedCal, onReset = vm::resetSpeedCal),
                 update = updateUi, updateActions = UpdateActions(onCheck = vm::checkUpdate, onDownload = vm::downloadUpdate, onInstall = ::installUpdate), victron = victron, onSaveVictron = vm::saveVictron,
                 driveActions = DriveActions(
@@ -228,6 +229,15 @@ class MainActivity : ComponentActivity() {
             startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName")))
         } catch (_: Exception) {
             vm.wifi.log.add("! this head unit has no 'Display over other apps' screen")
+        }
+    }
+
+    /** Opens Android's Developer Options screen directly, bypassing the car's own password-locked settings screen. */
+    private fun openDeveloperOptions() {
+        try { startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        catch (e: Exception) {
+            try { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            catch (e2: Exception) { vm.wifi.log.add("! could not open Developer Options or Settings: ${e.message}") }
         }
     }
 
