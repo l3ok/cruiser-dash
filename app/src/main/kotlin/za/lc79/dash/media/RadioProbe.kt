@@ -119,6 +119,16 @@ object RadioProbe {
                 }
             } catch (e: Throwable) { sb.append(" failed: ${e.message}\n") }
         }
+        sb.append("\n== adb / usb / developer state\n")
+        for (k in listOf("adb_enabled", "development_settings_enabled", "usb_mass_storage_enabled")) sb.append(" global.$k=${android.provider.Settings.Global.getString(c.contentResolver, k)}\n")
+        sb.append(sh("getprop | grep -i -E 'adb|usb|debug|secure|ro.build.type|ro.debuggable|persist.sys'"))
+        sb.append("\n== activities/services/receivers with factory|engineer|adb|debug|password in name (system apps)\n")
+        try {
+            pm.getInstalledPackages(PackageManager.GET_ACTIVITIES or PackageManager.GET_SERVICES or PackageManager.GET_RECEIVERS).filter { (it.applicationInfo?.flags ?: 0) and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0 }.forEach { pi ->
+                val names = (pi.activities?.map { it.name }.orEmpty() + pi.services?.map { it.name }.orEmpty() + pi.receivers?.map { it.name }.orEmpty()).filter { Regex("factory|engineer|adb|debug|passw|usbmode|devopt", RegexOption.IGNORE_CASE).containsMatchIn(it) }
+                if (names.isNotEmpty()) sb.append(" ${pi.packageName}: ${names.joinToString(", ")}\n")
+            }
+        } catch (e: Throwable) { sb.append(" failed: ${e.message}\n") }
         sb.append("\n== getprop (selected)\n").append(sh("getprop | grep -i -E 'boot|acc|tw|sleep|sprd|build.fingerprint|quick|hibernat|autorun|launch'"))
         sb.append("\n== running processes\n").append(sh("ps -A 2>/dev/null | head -150"))
         sb.append("\n== system apps (com.tw*, unisound, launcher, sprd, persistent)\n")
@@ -138,6 +148,8 @@ object RadioProbe {
         try { pm.queryIntentActivities(android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME), 0).forEach { pk += it.activityInfo.packageName } } catch (_: Throwable) {}
         for (a in listOf("android.intent.action.BOOT_COMPLETED", "com.unisound.intent.action.ACC_ON")) try { pm.queryBroadcastReceivers(android.content.Intent(a), 0).forEach { pk += it.activityInfo.packageName } } catch (_: Throwable) {}
         pk += installed(c).map { it.packageName }.filter { it.startsWith("com.tw") && !it.startsWith("com.tw.radio") }
+        // whatever implements the factory-settings password screen and the USB-debugging lock
+        pk += installed(c).map { it.packageName }.filter { n -> listOf("setting", "factory", "engineer", "adb", "usb", "debug", "unisound", "sprd").any { n.contains(it, true) } }
         val out = ArrayList<java.io.File>()
         var total = 0L
         for (p in pk) {
@@ -145,7 +157,7 @@ object RadioProbe {
             val ai = try { pm.getApplicationInfo(p, 0) } catch (_: Exception) { continue }
             if ((ai.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) == 0) continue
             val f = java.io.File(ai.sourceDir)
-            if (f.canRead() && f.length() in 1..25_000_000L && total + f.length() < 120_000_000L) { out += f; total += f.length() }
+            if (f.canRead() && f.length() in 1..45_000_000L && total + f.length() < 160_000_000L) { out += f; total += f.length() }
         }
         return out
     }
