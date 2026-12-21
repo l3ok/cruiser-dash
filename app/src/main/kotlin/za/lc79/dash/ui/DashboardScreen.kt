@@ -52,7 +52,7 @@ import za.lc79.dash.wifi.WifiUi
 
 private fun f1(x: Float) = String.format(Locale.US, "%.1f", x)
 private const val NA = "--"
-private const val MEDIA_STRIP_DP = 96f
+private const val MEDIA_STRIP_DP = 140f
 
 @Composable
 fun DashboardScreen(
@@ -112,8 +112,10 @@ fun DashboardScreen(
     onOpenDevOptions: () -> kotlin.Unit = {},
 ) {
     var screen by remember { mutableStateOf(startScreen) }          // 10 media, 0 dashboard, 1 OBD log, 2 fuel, 3 Wi-Fi, 4 settings, 5 gear calibration, 6 trips, 7 navigation (favourites + holiday), 8 navigation log, 9 fault codes
+    var mediaForceNow by remember { mutableStateOf(false) }
     if (screen == 10) {
-        MediaScreen(mediaNow, mediaSelected, tuneUi, streamUi, spotifyUi, radioUi, mediaActions, twUi) { screen = 0 }
+        MediaScreen(mediaNow, mediaSelected, tuneUi, streamUi, spotifyUi, radioUi, mediaActions, twUi, forceNow = mediaForceNow) { screen = 0 }
+        androidx.compose.runtime.LaunchedEffect(Unit) { mediaForceNow = false }
         return
     }
     if (screen == 1 && log != null) {
@@ -164,12 +166,11 @@ fun DashboardScreen(
                 StatusBanner(state, bt, onBanner)
                 Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
-                        FuelCard(state.engine, history, Modifier.weight(1.1f).fillMaxWidth(), onTrips = { screen = 6 }) { screen = 2 }
-                        NavStrip(nav, navAccess, navActions, Modifier.fillMaxWidth(), connected = navListening) { screen = 7 }
-                        BatteryCard(state.battery, Modifier.weight(0.9f).fillMaxWidth())
+                        FuelBatteryCard(state.engine, state.battery, history, Modifier.weight(1f).fillMaxWidth(), onTrips = { screen = 6 }) { screen = 2 }
+                        NavStrip(nav, navAccess, navActions, Modifier.weight(1f).fillMaxWidth(), connected = navListening) { screen = 7 }
                     }
                     EngineColumn(state.engine, history, Modifier.weight(1f).fillMaxHeight()) {
-                        MediaStrip(mediaNow, mediaSelected, mediaActions, Modifier.fillMaxWidth().height(scaledDp(MEDIA_STRIP_DP)), twUi, streamUi) { screen = 10 }
+                        MediaStrip(mediaNow, mediaSelected, mediaActions, Modifier.fillMaxWidth().height(scaledDp(MEDIA_STRIP_DP)), twUi, streamUi, onOpenNow = { mediaForceNow = true; screen = 10 }) { screen = 10 }
                     }
                 }
             }
@@ -271,94 +272,81 @@ private fun StatusBanner(s: DashboardState, bt: BtStatus, onTap: (Banner) -> kot
     ) { Label(msg, size = 14f, color = C.Text) }
 }
 
+/** NOW/AVERAGE fuel consumption, in L/100km or (tap to flip) km/L. */
 @Composable
-private fun FuelCard(e: EngineState?, h: History, modifier: Modifier, onTrips: () -> kotlin.Unit, onClick: () -> kotlin.Unit) {
+private fun FuelMini(label: String, l100: Float?, kmPerL: Boolean) {
+    val value = when { l100 == null -> NA; kmPerL -> if (l100 > 0f) f1(100f / l100) else NA; else -> f1(l100) }
+    val unit = if (kmPerL) "km/L" else "L/100"
+    Column {
+        Label(label, size = 10f)
+        Row(verticalAlignment = Alignment.Bottom) {
+            Num(value, 20f)
+            Unit(" $unit", 10f, Modifier.padding(bottom = scaledDp(2f)))
+        }
+    }
+}
+
+/** Fuel range and the 2nd (house) battery side by side in one row — each on its own, they had more detail than fits on this screen. */
+@Composable
+private fun FuelBatteryCard(e: EngineState?, b: BatteryState?, h: History, modifier: Modifier, onTrips: () -> kotlin.Unit, onClick: () -> kotlin.Unit) {
     val pct = e?.fuelLevelPct
-    val level = when { pct == null -> Level.Normal; pct < 10 -> Level.Alert; pct < 20 -> Level.Warn; else -> Level.Normal }
-    val alert = level == Level.Alert
-    Card(modifier.clickable { onClick() }, alert = alert) {
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(scaledDp(6f))) {
-            Row(Modifier.fillMaxWidth()) {
-                Label("FUEL · RANGE", Modifier.weight(1f), color = if (alert) C.Text else C.Dim)
-                Label(e?.fuelLitres?.let { "${it.toInt()} L · ${pct}%" } ?: NA, color = if (alert) C.Text else C.Dim)
-            }
-            Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Num(e?.rangeKm?.toString() ?: NA, 54f, levelColor(level))
-                    Unit(" km", 20f, Modifier.padding(bottom = scaledDp(14f)))
-                }
-                Sparkline(
-                    h.l100, 0f, 30f, if (alert) C.Text else C.Red,
-                    Modifier.weight(1f).fillMaxHeight().padding(start = scaledDp(14f)),
-                )
-            }
-            SegBar(
-                (pct ?: 0) / 100f, if (level == Level.Warn) C.Warn else if (alert) C.Text else C.Red,
-                Modifier.fillMaxWidth().height(scaledDp(12f)), segments = 25,
-            )
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                Mini("NOW", e?.instL100?.let { f1(it) } ?: NA, "L/100", Modifier.weight(1f))
-                Mini("AVERAGE", e?.avgL100?.let { f1(it) } ?: NA, "L/100", Modifier.weight(1f))
-                Mini("FLOW", e?.fuelRateLph?.let { f1(it) } ?: NA, "L/h", Modifier.weight(1f))
-                // Trip 1 / Trip 2 live behind this button (opens the TRIPS screen with a reset for each)
-                Box(Modifier.weight(0.8f), contentAlignment = Alignment.CenterEnd) {
+    val fuelLevel = when { pct == null -> Level.Normal; pct < 10 -> Level.Alert; pct < 20 -> Level.Warn; else -> Level.Normal }
+    val fuelAlert = fuelLevel == Level.Alert
+    val soc = b?.socPct
+    val battAlert = soc != null && soc < 20f
+    val a = b?.currentA
+    var kmPerL by remember { mutableStateOf(false) }
+    // Separate cards, so an alert colours only the reading it belongs to.
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(scaledDp(10f))) {
+        Card(Modifier.weight(1f).fillMaxHeight().clickable { onClick() }, alert = fuelAlert) {
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(scaledDp(5f))) {
+                Row(Modifier.fillMaxWidth()) {
+                    Label("FUEL · RANGE", Modifier.weight(1f), color = if (fuelAlert) C.Text else C.Dim)
                     Button("TRIPS") { onTrips() }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun BatteryCard(b: BatteryState?, modifier: Modifier) {
-    val soc = b?.socPct
-    val alert = soc != null && soc < 20f
-    val fg = if (alert) C.Text else C.Red
-    val a = b?.currentA
-    Card(modifier, alert = alert) {
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(scaledDp(6f))) {
-            Label(if (b != null && soc == null) "2ND BATTERY · SOC NOT SYNCED" else "2ND BATTERY", color = if (alert) C.Text else C.Dim)
-            Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
-                    if (b != null && soc == null) {
-                        // Shunt reports SoC "n/a" until it has synchronised: show the voltage instead.
-                        Num(f1(b.voltage), 38f)
-                        Unit(" V", 18f, Modifier.padding(bottom = scaledDp(9f)))
-                    } else {
-                        Num(soc?.let { String.format(Locale.US, "%.0f", it) } ?: NA, 38f)
-                        Unit(" %", 16f, Modifier.padding(bottom = scaledDp(7f)))
+                Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Num(e?.rangeKm?.toString() ?: NA, 40f, levelColor(fuelLevel))
+                        Unit(" km", 15f, Modifier.padding(bottom = scaledDp(7f)))
+                    }
+                    Sparkline(h.l100, 0f, 30f, if (fuelAlert) C.Text else C.Red, Modifier.weight(1f).fillMaxHeight().padding(start = scaledDp(10f)))
+                }
+                Label(e?.fuelLitres?.let { "${it.toInt()} L · ${pct}%" } ?: NA, size = 11f, color = if (fuelAlert) C.Text else C.Dim)
+                // Tap to flip NOW/AVERAGE between L/100km and km/L; FLOW has no per-distance equivalent, so it stays L/h.
+                Row(Modifier.fillMaxWidth().clickable { kmPerL = !kmPerL }, horizontalArrangement = Arrangement.SpaceBetween) {
+                    FuelMini("NOW", e?.instL100, kmPerL)
+                    FuelMini("AVERAGE", e?.avgL100, kmPerL)
+                    Column {
+                        Label("FLOW", size = 10f)
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            Num(e?.fuelRateLph?.let { f1(it) } ?: NA, 20f)
+                            Unit(" L/h", 10f, Modifier.padding(bottom = scaledDp(2f)))
+                        }
                     }
                 }
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Num(
-                        a?.let { (if (it >= 0) "+" else "−") + f1(kotlin.math.abs(it)) } ?: NA, 32f,
-                        if (a != null && a >= 0 && !alert) C.Ok else C.Text,
-                    )
-                    Unit(" A", 16f, Modifier.padding(bottom = scaledDp(6f)))
-                }
-            }
-            SegBar(
-                (soc ?: 0f) / 100f, if (soc != null && soc < 50f && !alert) C.Warn else fg,
-                Modifier.fillMaxWidth().height(scaledDp(10f)), segments = 25,
-            )
-            Row(Modifier.fillMaxWidth()) {
-                Mini("VOLTS", b?.voltage?.let { f1(it) } ?: NA, "V", Modifier.weight(1f))
-                Mini("USED", b?.consumedAh?.let { f1(-it) } ?: NA, "Ah", Modifier.weight(1f))
-                Mini("LEFT", b?.timeToGoMin?.let { "${it / 60}h${"%02d".format(it % 60)}" } ?: "—", "", Modifier.weight(1f))
-                if (b?.tempC == null && b?.auxVolts != null) Mini("AUX", f1(b.auxVolts), "V", Modifier.weight(1f))
-                else Mini("TEMP", b?.tempC?.toString() ?: NA, "°C", Modifier.weight(1f))
             }
         }
-    }
-}
-
-@Composable
-private fun Mini(label: String, value: String, unit: String, modifier: Modifier) {
-    Column(modifier) {
-        Label(label, size = 11f)
-        Row(verticalAlignment = Alignment.Bottom) {
-            Num(value, 26f)
-            if (unit.isNotEmpty()) Unit(" $unit", 12f, Modifier.padding(bottom = scaledDp(4f)))
+        Card(Modifier.weight(1f).fillMaxHeight(), alert = battAlert) {
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(scaledDp(5f))) {
+                Label(if (b != null && soc == null) "2ND BATTERY · NOT SYNCED" else "2ND BATTERY", color = if (battAlert) C.Text else C.Dim)
+                Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        if (b != null && soc == null) {
+                            // Shunt reports SoC "n/a" until it has synchronised: show the voltage instead.
+                            Num(f1(b.voltage), 36f)
+                            Unit(" V", 15f, Modifier.padding(bottom = scaledDp(6f)))
+                        } else {
+                            Num(soc?.let { String.format(Locale.US, "%.0f", it) } ?: NA, 36f)
+                            Unit(" %", 14f, Modifier.padding(bottom = scaledDp(6f)))
+                        }
+                    }
+                    Spacer(Modifier.width(scaledDp(10f)))
+                    Num(a?.let { (if (it >= 0) "+" else "−") + f1(kotlin.math.abs(it)) } ?: NA, 26f, if (a != null && a >= 0 && !battAlert) C.Ok else C.Text)
+                    Unit(" A", 13f, Modifier.padding(bottom = scaledDp(4f)))
+                }
+                Label("${b?.voltage?.let { f1(it) } ?: NA} V · ${b?.timeToGoMin?.let { "${it / 60}h${"%02d".format(it % 60)} left" } ?: "—"}", size = 11f)
+                SegBar((soc ?: 0f) / 100f, if (soc != null && soc < 50f && !battAlert) C.Warn else if (battAlert) C.Text else C.Red, Modifier.fillMaxWidth().height(scaledDp(8f)), segments = 25)
+            }
         }
     }
 }
@@ -367,39 +355,34 @@ private fun Mini(label: String, value: String, unit: String, modifier: Modifier)
 private fun EngineColumn(e: EngineState?, h: History, modifier: Modifier, media: @Composable () -> kotlin.Unit = {}) {
     val gap = scaledDp(10f)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(gap)) {
-        // Boost
-        Card(Modifier.weight(1.35f).fillMaxWidth()) {
-            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(scaledDp(6f))) {
-                Label("TURBO BOOST")
-                Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Num(e?.boostKpa?.toString() ?: NA, 56f)
-                        Unit(" kPa", 18f, Modifier.padding(bottom = scaledDp(10f)))
-                    }
-                    Sparkline(h.boost, 0f, 150f, C.Red, Modifier.weight(1f).fillMaxHeight().padding(start = scaledDp(14f)))
-                }
-                SegBar(
-                    (e?.boostKpa ?: 0) / 150f, C.Red,
-                    Modifier.fillMaxWidth().height(scaledDp(12f)), segments = 30, warnFrom = 0.8f,
-                )
-            }
-        }
-        // Coolant (the 5-speed manual has no gearbox temperature sender)
+        // Boost and coolant (the 5-speed manual has no gearbox temperature sender) side by side — the freed height goes to media.
         val gb = e?.coolantC
         val level = when { gb == null -> Level.Normal; gb >= 108 -> Level.Alert; gb >= 102 -> Level.Warn; else -> Level.Normal }
-        Card(Modifier.weight(1f).fillMaxWidth(), alert = level == Level.Alert) {
-            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                Column {
+        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+            Card(Modifier.weight(1f).fillMaxHeight()) {
+                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(scaledDp(5f))) {
+                    Label("TURBO BOOST")
+                    Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            Num(e?.boostKpa?.toString() ?: NA, 40f)
+                            Unit(" kPa", 15f, Modifier.padding(bottom = scaledDp(7f)))
+                        }
+                        Sparkline(h.boost, 0f, 150f, C.Red, Modifier.weight(1f).fillMaxHeight().padding(start = scaledDp(10f)))
+                    }
+                    SegBar((e?.boostKpa ?: 0) / 150f, C.Red, Modifier.fillMaxWidth().height(scaledDp(8f)), segments = 30, warnFrom = 0.8f)
+                }
+            }
+            Card(Modifier.weight(1f).fillMaxHeight(), alert = level == Level.Alert) {
+                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(scaledDp(5f))) {
                     Label("COOLANT", color = if (level == Level.Alert) C.Text else C.Dim)
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Num(gb?.toString() ?: NA, 46f, levelColor(level))
-                        Unit(" °C", 16f, Modifier.padding(bottom = scaledDp(7f)))
+                    Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            Num(gb?.toString() ?: NA, 40f, levelColor(level))
+                            Unit(" °C", 15f, Modifier.padding(bottom = scaledDp(7f)))
+                        }
+                        Sparkline(h.coolant, 50f, 120f, if (level == Level.Alert) C.Text else C.Red, Modifier.weight(1f).fillMaxHeight().padding(start = scaledDp(10f)))
                     }
                 }
-                Sparkline(
-                    h.coolant, 50f, 120f, if (level == Level.Alert) C.Text else C.Red,
-                    Modifier.weight(1f).fillMaxHeight().padding(start = scaledDp(14f)),
-                )
             }
         }
         media()

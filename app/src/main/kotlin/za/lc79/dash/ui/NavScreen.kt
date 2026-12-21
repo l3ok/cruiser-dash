@@ -51,36 +51,41 @@ class NavActions(
 @Composable
 fun NavStrip(nav: NavInfo, access: Boolean, actions: NavActions, modifier: Modifier, connected: Boolean = true, onOpen: () -> kotlin.Unit) {
     if (nav.active) {
-        Card(modifier.clickable { onOpen() }, padding = 5f) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                nav.arrow?.let {
-                    Image(it.asImageBitmap(), "next manoeuvre", Modifier.size(scaledDp(40f)), colorFilter = ColorFilter.tint(C.Text))
-                    Spacer(Modifier.width(scaledDp(10f)))
-                }
-                if (nav.distance.isNotEmpty()) {
-                    Num(nav.distance, 30f, C.Text)
-                    Spacer(Modifier.width(scaledDp(12f)))
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        nav.instruction.ifEmpty { "Navigating" }, color = C.Text, fontSize = scaledSp(16f), fontFamily = Cond,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                    val line = listOf(if (nav.eta.isNotEmpty()) "ETA ${nav.eta}" else "", nav.remaining).filter { it.isNotEmpty() }.joinToString("   ·   ")
-                    if (line.isNotEmpty()) Label(line, size = 12f)
+        Card(modifier.clickable { onOpen() }, padding = 10f) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    nav.arrow?.let {
+                        Image(it.asImageBitmap(), "next manoeuvre", Modifier.size(scaledDp(52f)), colorFilter = ColorFilter.tint(C.Text))
+                        Spacer(Modifier.width(scaledDp(12f)))
+                    }
+                    if (nav.distance.isNotEmpty()) {
+                        Num(nav.distance, 38f, C.Text)
+                        Spacer(Modifier.width(scaledDp(14f)))
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            nav.instruction.ifEmpty { "Navigating" }, color = C.Text, fontSize = scaledSp(20f), fontFamily = Cond,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                        val line = listOf(if (nav.eta.isNotEmpty()) "ETA ${nav.eta}" else "", nav.remaining).filter { it.isNotEmpty() }.joinToString("   ·   ")
+                        if (line.isNotEmpty()) Label(line, size = 13f)
+                    }
                 }
             }
         }
     } else {
-        Card(modifier, padding = 6f) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Label("NAVIGATION", size = 13f)
-                Spacer(Modifier.width(scaledDp(10f)))
-                Label(if (!access) "needs access" else if (!connected) "reconnecting…" else "no route running", Modifier.weight(1f), size = 12f, color = if (access && !connected) C.Warn else C.Dim)
-                if (!access) { Button("ALLOW") { actions.onAllow() }; Spacer(Modifier.width(scaledDp(8f))) }
-                Button("OPEN MAPS") { actions.onOpenMaps() }
-                Spacer(Modifier.width(scaledDp(8f)))
-                Button("DESTINATIONS") { onOpen() }
+        Card(modifier, padding = 10f) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Label("NAVIGATION", size = 14f)
+                        Label(if (!access) "needs access" else if (!connected) "reconnecting…" else "no route running", size = 13f, color = if (access && !connected) C.Warn else C.Dim)
+                    }
+                    if (!access) { Button("ALLOW") { actions.onAllow() }; Spacer(Modifier.width(scaledDp(8f))) }
+                    Button("OPEN MAPS") { actions.onOpenMaps() }
+                    Spacer(Modifier.width(scaledDp(8f)))
+                    Button("DESTINATIONS") { onOpen() }
+                }
             }
         }
     }

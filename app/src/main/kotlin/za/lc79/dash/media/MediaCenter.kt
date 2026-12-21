@@ -15,6 +15,7 @@ data class TuneInUi(val query: String = "", val results: List<Station> = emptyLi
 data class SpotifyUi(
     val clientId: String = "", val loggedIn: Boolean = false, val user: String = "", val installed: Boolean = true, val busy: Boolean = false, val message: String = "",
     val results: List<SpItem> = emptyList(), val playlists: List<SpItem> = emptyList(), val devices: List<SpDevice> = emptyList(), val savedDevice: String = "",
+    val shuffleOn: Boolean = false, val playlistUri: String = "", val playlistName: String = "", val playlistTracks: List<SpItem> = emptyList(),
 )
 data class RadioUi(val tunerPkg: String? = null, val report: String = "", val message: String = "")
 
@@ -50,6 +51,8 @@ class MediaCenter(private val app: Context, private val scope: CoroutineScope, p
         _radio.value = RadioUi(tunerPkg)
         refreshSpotifyState()
         hub.refresh()
+        ImageCache.init(app)
+        scope.launch { _tune.value.favourites.forEach { ImageCache.keep(it.image) } }
     }
 
     fun tick() { hub.refresh() }
@@ -139,8 +142,12 @@ class MediaCenter(private val app: Context, private val scope: CoroutineScope, p
     fun isFavourite(st: Station) = _tune.value.favourites.any { it.id == st.id }
     fun toggleFavourite(st: Station) {
         val f = _tune.value.favourites
-        saveFavs(if (f.any { it.id == st.id }) f.filterNot { it.id == st.id } else f + st)
+        val old = f.firstOrNull { it.id == st.id }
+        if (old != null) { saveFavs(f - old); ImageCache.forget(old.image) }
+        else { saveFavs(f + st); scope.launch { ImageCache.keep(st.image) } }
     }
+
+    fun tuneClearResults() { _tune.value = _tune.value.copy(query = "", results = emptyList(), message = "") }
 
     fun tuneSearch(q: String) {
         if (q.isBlank()) return
@@ -167,7 +174,7 @@ class MediaCenter(private val app: Context, private val scope: CoroutineScope, p
     }
 
     fun refreshSpotifyState() {
-        _sp.value = _sp.value.copy(clientId = spotify.clientId, loggedIn = spotify.loggedIn, user = spotify.user, installed = spotify.installed(), savedDevice = kv.get("spDevice").orEmpty())
+        _sp.value = _sp.value.copy(clientId = spotify.clientId, loggedIn = spotify.loggedIn, user = spotify.user, installed = spotify.installed(), savedDevice = kv.get("spDevice").orEmpty(), shuffleOn = kv.get("spShuffle") == "1")
     }
 
     fun spSetClient(id: String) { spotify.clientId = id; refreshSpotifyState() }
@@ -201,7 +208,7 @@ class MediaCenter(private val app: Context, private val scope: CoroutineScope, p
         if (q.isBlank()) return
         setSp(true, "")
         scope.launch {
-            try { val r = spotify.search(q); setSp(false, if (r.isEmpty()) "Nothing found for \"$q\"." else "") { it.copy(results = r) } }
+            try { val r = spotify.search(q); setSp(false, if (r.isEmpty()) "Nothing found for \"$q\"." else "") { it.copy(results = r, playlistTracks = emptyList()) } }
             catch (e: Exception) { setSp(false, e.message ?: "Search failed") }
         }
     }
@@ -209,7 +216,7 @@ class MediaCenter(private val app: Context, private val scope: CoroutineScope, p
     fun spPlaylists() {
         setSp(true, "")
         scope.launch {
-            try { val r = spotify.myPlaylists(); setSp(false, if (r.isEmpty()) "No playlists in this account." else "") { it.copy(playlists = r) } }
+            try { val r = spotify.myPlaylists(); setSp(false, if (r.isEmpty()) "No playlists in this account." else "") { it.copy(playlists = r, results = emptyList(), playlistTracks = emptyList()) } }
             catch (e: Exception) { setSp(false, e.message ?: "Could not load playlists") }
         }
     }
@@ -217,11 +224,44 @@ class MediaCenter(private val app: Context, private val scope: CoroutineScope, p
     fun spPlay(item: SpItem) {
         _selected.value = MediaSrc.SPOTIFY; kv.put("source", MediaSrc.SPOTIFY.name)
         stream.pause(); hub.pauseOthers(SpotifyApi.PKG)
-        setSp(true, "Starting ${item.name}…")
+        setSp(true, "Starting ${item.name}…") { it.copy(playlistUri = if (item.kind == "playlist") item.uri else "", playlistName = if (item.kind == "playlist") item.name else "", playlistTracks = emptyList()) }
         scope.launch {
-            try { val d = spotify.play(item); setSp(false, "Playing on $d") }
+            try {
+                val d = spotify.play(item); setSp(false, "Playing on $d")
+                if (item.kind == "playlist") runCatching { spotify.playlistTracks(item.uri) }.onSuccess { tracks -> setSp { it.copy(playlistTracks = tracks) } }
+            } catch (e: Exception) { setSp(false, e.message ?: "Could not start playback") }
+        }
+    }
+
+    /** Starts one song from the song list of the playlist that is currently playing. */
+    fun spPlayPlaylistTrack(track: SpItem) {
+        val ctx = _sp.value.playlistUri
+        if (ctx.isBlank()) { spPlay(track); return }
+        _selected.value = MediaSrc.SPOTIFY; kv.put("source", MediaSrc.SPOTIFY.name)
+        stream.pause(); hub.pauseOthers(SpotifyApi.PKG)
+        setSp(true, "Starting ${track.name}…")
+        scope.launch {
+            try { val d = spotify.playOffset(ctx, track.uri); setSp(false, "Playing on $d") }
             catch (e: Exception) { setSp(false, e.message ?: "Could not start playback") }
         }
+    }
+
+    /** Starts a "radio" based on [item]: that song, then its artist's other top tracks. */
+    fun spRadio(item: SpItem) {
+        _selected.value = MediaSrc.SPOTIFY; kv.put("source", MediaSrc.SPOTIFY.name)
+        stream.pause(); hub.pauseOthers(SpotifyApi.PKG)
+        setSp(true, "Starting radio on ${item.name}…") { it.copy(playlistUri = "", playlistName = "", playlistTracks = emptyList()) }
+        scope.launch {
+            try { val d = spotify.startRadio(item); setSp(false, "Radio playing on $d") }
+            catch (e: Exception) { setSp(false, e.message ?: "Could not start radio") }
+        }
+    }
+
+    fun spShuffleToggle() {
+        val on = !_sp.value.shuffleOn
+        kv.put("spShuffle", if (on) "1" else "0")
+        setSp { it.copy(shuffleOn = on) }
+        scope.launch { runCatching { spotify.shuffle(on) }.onFailure { setSp(message = it.message.orEmpty()) } }
     }
 
     fun spDevices() {

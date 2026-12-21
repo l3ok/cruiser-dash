@@ -386,4 +386,13 @@ class ScreenshotTest {
         za.lc79.dash.ui.UiScale.text = 1.3f
         try { render("media-bigtext-1024x600", 1024, 600) { DashboardScreen(n, BtStatus(BtState.ON), hist, mediaNow = playing, mediaSelected = za.lc79.dash.media.MediaSrc.SPOTIFY) } } finally { za.lc79.dash.ui.UiScale.text = old }
     }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun spotifySongs1024() = renderContent("spotify-songs-1024x600") {
+        val songs = (1..60).map { za.lc79.dash.media.SpItem("track", "spotify:track:$it", "Song number $it", "Artist $it") }
+        za.lc79.dash.ui.MediaScreen(
+            za.lc79.dash.media.NowPlaying(), za.lc79.dash.media.MediaSrc.SPOTIFY, za.lc79.dash.media.TuneInUi(), za.lc79.dash.media.StreamUi(),
+            za.lc79.dash.media.SpotifyUi(loggedIn = true, user = "Demo", playlistName = "Road trip", playlistTracks = songs), za.lc79.dash.media.RadioUi(), za.lc79.dash.ui.MediaActions(),
+        ) {}
+    }
 }

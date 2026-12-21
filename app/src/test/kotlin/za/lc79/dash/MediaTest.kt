@@ -142,4 +142,19 @@ class MediaTest {
         assertEquals("5FM", tw.ui.value.found[0].name)
         assertTrue(kvs["twfound"]!!.contains("5FM"))
     }
+
+    @Test fun namedMessageForAnotherStoredStationMovesTheTunerWhenNotScanning() {
+        val kvs = hashMapOf("twfound" to "10230|OLD|0")
+        val kv = object : za.lc79.dash.wifi.KeyValues { override fun get(key: String) = kvs[key]; override fun put(key: String, value: String) { kvs[key] = value } }
+        val tw = za.lc79.dash.media.TwRadio(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined), kv)
+        tw.handle(1025, 2, 9470, "KFM")
+        tw.handle(1025, 2, 10230, "NEW")
+        assertEquals(10230, tw.ui.value.freq); assertEquals("NEW", tw.ui.value.found[0].name)
+    }
+
+    @Test fun playlistTracksSkipRemovedSongs() {
+        val j = """{"items":[{"track":null},{"track":{"uri":"spotify:track:1","name":"Song","artists":[{"name":"A"},{"name":"B"}],"album":{"images":[{"url":"https://i/1"}]}}}]}"""
+        val r = SpotifyApi.parsePlaylistTracks(j)
+        assertEquals(1, r.size); assertEquals("A, B", r[0].sub); assertEquals("https://i/1", r[0].image); assertEquals("track", r[0].kind)
+    }
 }

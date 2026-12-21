@@ -173,9 +173,17 @@ class TwRadio(private val scope: CoroutineScope, private val kv: KeyValues) {
                 2 -> {
                     if (a2 > 0) kv.put("twlast", a2.toString())
                     val name = (obj as? String)?.trim().orEmpty()
-                    // a late RDS name fills in the station it belongs to, during or after a scan
-                    val f = if (name.isNotBlank() && u.found.any { it.freq == a2 && it.name != name }) u.found.map { if (it.freq == a2) it.copy(name = name) else it }.also { save(it) } else u.found
-                    u.copy(freq = a2, ps = name, found = f)
+                    val isFillIn = u.scanning && a2 != u.freq && name.isNotBlank() && u.found.any { it.freq == a2 && it.name != name }
+                    if (isFillIn) {
+                        // a late RDS name for a frequency the scan has already moved past: fix the found list only —
+                        // overwriting freq/ps here would look like the tuner jumped back, and stop the scan early
+                        val f = u.found.map { if (it.freq == a2) it.copy(name = name) else it }
+                        save(f)
+                        u.copy(found = f)
+                    } else {
+                        val f = if (name.isNotBlank() && u.found.any { it.freq == a2 && it.name != name }) u.found.map { if (it.freq == a2) it.copy(name = name) else it }.also { save(it) } else u.found
+                        u.copy(freq = a2, ps = name, found = f)
+                    }
                 }
                 3 -> u.copy(signal = a2)
                 else -> u

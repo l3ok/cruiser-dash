@@ -70,8 +70,11 @@ class SpotifyApi(private val app: Context, private val kv: KeyValues, private va
     var user: String
         get() = kv.get("user").orEmpty()
         private set(v) { kv.put("user", v) }
+    var market: String
+        get() = kv.get("market").orEmpty()
+        private set(v) { kv.put("market", v) }
 
-    fun logout() { kv.put("refresh", ""); kv.put("user", ""); access = ""; expiresAt = 0 }
+    fun logout() { kv.put("refresh", ""); kv.put("user", ""); kv.put("market", ""); access = ""; expiresAt = 0 }
 
     private suspend fun request(method: String, url: String, headers: Map<String, String>, body: String?, contentType: String?): Pair<Int, String> = withContext(Dispatchers.IO) {
         val c = URL(url).openConnection() as HttpURLConnection
@@ -105,7 +108,10 @@ class SpotifyApi(private val app: Context, private val kv: KeyValues, private va
             form("grant_type" to "authorization_code", "code" to code, "redirect_uri" to SpotifyAuth.REDIRECT, "client_id" to clientId, "code_verifier" to verifier),
             "application/x-www-form-urlencoded")
         readToken(c, t)
-        runCatching { user = JSONObject(get("https://api.spotify.com/v1/me")).optString("display_name").ifEmpty { "Spotify" } }
+        runCatching { JSONObject(get("https://api.spotify.com/v1/me")) }.onSuccess {
+            user = it.optString("display_name").ifEmpty { "Spotify" }
+            market = it.optString("country")
+        }
     }
 
     private suspend fun token(): String {
@@ -150,16 +156,28 @@ class SpotifyApi(private val app: Context, private val kv: KeyValues, private va
 
     suspend fun devices(): List<SpDevice> = parseDevices(get("https://api.spotify.com/v1/me/player/devices"))
 
+    /** The tracks of a playlist (for showing the song list once it starts playing). */
+    suspend fun playlistTracks(playlistUri: String): List<SpItem> {
+        val id = playlistUri.substringAfterLast(':')
+        val json = get("https://api.spotify.com/v1/playlists/$id/tracks?limit=100&fields=" + URLEncoder.encode("items(track(uri,name,artists(name),album(images)))", "UTF-8"))
+        return parsePlaylistTracks(json)
+    }
+
     // ------------------------------------------------------------------------------------ playback
-    /** Starts [item] on the radio's own Spotify player; opens the Spotify app first when the radio is not listed yet. */
-    suspend fun play(item: SpItem?): String {
+    /** Picks the radio's own Spotify player, opening the Spotify app first when it is not listed yet. */
+    private suspend fun ownDevice(): SpDevice {
         val hw = listOf(android.os.Build.MODEL.orEmpty(), android.os.Build.DEVICE.orEmpty(), android.os.Build.PRODUCT.orEmpty())
         var dev = chooseDevice(devices(), savedDevice(), hw)
         if (dev == null) {
             launchApp()
             for (i in 1..8) { delay(1_500); dev = chooseDevice(devices(), savedDevice(), hw); if (dev != null) break }
         }
-        dev ?: throw SpotifyException(404, "The Spotify app on this radio is not listed as a player. Open it once, then try again (or pick a player below).")
+        return dev ?: throw SpotifyException(404, "The Spotify app on this radio is not listed as a player. Open it once, then try again (or pick a player below).")
+    }
+
+    /** Starts [item] on the radio's own Spotify player; opens the Spotify app first when the radio is not listed yet. */
+    suspend fun play(item: SpItem?): String {
+        val dev = ownDevice()
         playOn(dev, item)
         return dev.name
     }
@@ -171,6 +189,37 @@ class SpotifyApi(private val app: Context, private val kv: KeyValues, private va
             else -> JSONObject().put("context_uri", item.uri).toString()
         }
         api("PUT", "https://api.spotify.com/v1/me/player/play?device_id=" + URLEncoder.encode(dev.id, "UTF-8"), body)
+    }
+
+    /** Starts a playlist/album from one particular track inside it (tapping a song in the song list). */
+    suspend fun playOffset(contextUri: String, trackUri: String): String {
+        val dev = ownDevice()
+        val body = JSONObject().put("context_uri", contextUri).put("offset", JSONObject().put("uri", trackUri)).toString()
+        api("PUT", "https://api.spotify.com/v1/me/player/play?device_id=" + URLEncoder.encode(dev.id, "UTF-8"), body)
+        return dev.name
+    }
+
+    suspend fun shuffle(on: Boolean) {
+        api("PUT", "https://api.spotify.com/v1/me/player/shuffle?state=$on")
+    }
+
+    /** "Radio" on a song: that track, then the rest of its artist's top tracks, queued up together. */
+    suspend fun startRadio(seed: SpItem): String {
+        val dev = ownDevice()
+        val uris = radioUris(seed)
+        api("PUT", "https://api.spotify.com/v1/me/player/play?device_id=" + URLEncoder.encode(dev.id, "UTF-8"), JSONObject().put("uris", JSONArray(uris)).toString())
+        return dev.name
+    }
+
+    private suspend fun radioUris(seed: SpItem): List<String> {
+        val trackId = seed.uri.substringAfterLast(':')
+        val artistId = runCatching { JSONObject(get("https://api.spotify.com/v1/tracks/$trackId")).optJSONArray("artists")?.optJSONObject(0)?.optString("id").orEmpty() }.getOrDefault("")
+        if (artistId.isBlank()) return listOf(seed.uri)
+        val mkt = market.ifBlank { "ZA" }
+        val top = runCatching { JSONObject(get("https://api.spotify.com/v1/artists/$artistId/top-tracks?market=" + URLEncoder.encode(mkt, "UTF-8"))) }.getOrNull() ?: return listOf(seed.uri)
+        val arr = top.optJSONArray("tracks") ?: return listOf(seed.uri)
+        val others = (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.optString("uri") }.filter { it.isNotBlank() && it != seed.uri }
+        return (listOf(seed.uri) + others).distinct().take(10)
     }
 
     fun launchApp(): Boolean {
@@ -198,6 +247,18 @@ class SpotifyApi(private val app: Context, private val kv: KeyValues, private va
             return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.map { p ->
                 SpItem("playlist", p.optString("uri"), p.optString("name"), p.optJSONObject("tracks")?.optInt("total")?.let { "$it tracks" } ?: "playlist", p.optJSONArray("images")?.optJSONObject(0)?.optString("url").orEmpty())
             }.filter { it.uri.isNotBlank() }
+        }
+
+        fun parsePlaylistTracks(json: String): List<SpItem> {
+            val arr = JSONObject(json).optJSONArray("items") ?: return emptyList()
+            val out = ArrayList<SpItem>()
+            for (i in 0 until arr.length()) {
+                val t = arr.optJSONObject(i)?.optJSONObject("track") ?: continue
+                val uri = t.optString("uri")
+                if (uri.isBlank()) continue
+                out += SpItem("track", uri, t.optString("name"), artists(t.optJSONArray("artists")), t.optJSONObject("album")?.optJSONArray("images")?.optJSONObject(0)?.optString("url").orEmpty())
+            }
+            return out
         }
 
         fun parseDevices(json: String): List<SpDevice> {

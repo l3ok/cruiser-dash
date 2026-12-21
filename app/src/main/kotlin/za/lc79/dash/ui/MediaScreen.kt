@@ -71,10 +71,11 @@ data class MediaActions(
     val onSwitch: (MediaSrc) -> String? = { null }, val onAllowAccess: () -> kotlin.Unit = {},
     val onOpenRadio: () -> kotlin.Unit = {}, val onProbe: () -> kotlin.Unit = {}, val onExportTuner: () -> kotlin.Unit = {}, val onReportOnly: () -> kotlin.Unit = {},
     val onTuneSearch: (String) -> kotlin.Unit = {}, val onPlayStation: (Station) -> kotlin.Unit = {}, val onToggleFav: (Station) -> kotlin.Unit = {},
-    val onStopStream: () -> kotlin.Unit = {},
+    val onStopStream: () -> kotlin.Unit = {}, val onTuneClear: () -> kotlin.Unit = {},
     val onSpClient: (String) -> kotlin.Unit = {}, val onSpLoginUrl: () -> String? = { null }, val onSpRedirect: (String) -> Boolean = { false },
     val onSpLogout: () -> kotlin.Unit = {}, val onSpSearch: (String) -> kotlin.Unit = {}, val onSpPlaylists: () -> kotlin.Unit = {},
     val onSpPlay: (SpItem) -> kotlin.Unit = {}, val onSpDevices: () -> kotlin.Unit = {}, val onSpChoose: (za.lc79.dash.media.SpDevice) -> kotlin.Unit = {},
+    val onSpShuffle: () -> kotlin.Unit = {}, val onSpPlaylistTrack: (SpItem) -> kotlin.Unit = {}, val onSpRadio: (SpItem) -> kotlin.Unit = {},
     val onTwShown: (Boolean) -> kotlin.Unit = {}, val onTwSeek: (Boolean) -> kotlin.Unit = {}, val onTwStep: (Boolean) -> kotlin.Unit = {},
     val onTwBand: (Int) -> kotlin.Unit = {}, val onTwTune: (Int) -> kotlin.Unit = {}, val onTwPreset: (Int) -> kotlin.Unit = {},
     val onTwScan: () -> kotlin.Unit = {}, val onTwStopScan: () -> kotlin.Unit = {}, val onTwAuto: () -> kotlin.Unit = {}, val onTwOff: () -> kotlin.Unit = {}, val onTwResume: () -> kotlin.Unit = {},
@@ -135,7 +136,7 @@ private fun srcGlyph(s: MediaSrc) = when (s) { MediaSrc.RADIO -> "FM"; MediaSrc.
 
 /** Player for the dashboard: picture, what is playing, big skip/pause buttons, and the three sources. Tap the text for the MEDIA screen. */
 @Composable
-fun MediaStrip(now: NowPlaying, selected: MediaSrc, a: MediaActions, modifier: Modifier, tw: za.lc79.dash.media.TwUi = za.lc79.dash.media.TwUi(), stream: StreamUi = StreamUi(), onOpen: () -> kotlin.Unit) {
+fun MediaStrip(now: NowPlaying, selected: MediaSrc, a: MediaActions, modifier: Modifier, tw: za.lc79.dash.media.TwUi = za.lc79.dash.media.TwUi(), stream: StreamUi = StreamUi(), onOpenNow: () -> kotlin.Unit = {}, onOpen: () -> kotlin.Unit) {
     var hint by remember { mutableStateOf("") }
     val fmMode = fmActive(selected, tw, now)
     val shown = if (fmMode) MediaSrc.RADIO else if (now.active) now.src else selected
@@ -144,7 +145,7 @@ fun MediaStrip(now: NowPlaying, selected: MediaSrc, a: MediaActions, modifier: M
             Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
                 Thumb(if (fmMode) null else now.art, if (fmMode) "" else if (now.src == MediaSrc.TUNEIN) stream.station?.image.orEmpty() else "", srcGlyph(shown), 44f)
                 Spacer(Modifier.width(scaledDp(10f)))
-                Column(Modifier.weight(1f).clickable { onOpen() }) {
+                Column(Modifier.weight(1f).clickable { onOpenNow() }) {
                     val line1 = when {
                         hint.isNotEmpty() -> hint
                         fmMode -> fmLine(tw)
@@ -194,9 +195,9 @@ private enum class Tab(val label: String) { NOW("NOW PLAYING"), RADIO("RADIO"), 
 
 @Composable
 fun MediaScreen(
-    now: NowPlaying, selected: MediaSrc, tune: TuneInUi, stream: StreamUi, sp: SpotifyUi, radio: RadioUi, a: MediaActions, tw: za.lc79.dash.media.TwUi = za.lc79.dash.media.TwUi(), onClose: () -> kotlin.Unit,
+    now: NowPlaying, selected: MediaSrc, tune: TuneInUi, stream: StreamUi, sp: SpotifyUi, radio: RadioUi, a: MediaActions, tw: za.lc79.dash.media.TwUi = za.lc79.dash.media.TwUi(), forceNow: Boolean = false, onClose: () -> kotlin.Unit,
 ) {
-    var tab by remember { mutableStateOf(when (if (now.active) now.src else selected) { MediaSrc.RADIO -> Tab.RADIO; MediaSrc.TUNEIN -> Tab.TUNEIN; MediaSrc.SPOTIFY -> Tab.SPOTIFY; else -> Tab.NOW }) }
+    var tab by remember { mutableStateOf(if (forceNow) Tab.NOW else when (if (now.active) now.src else selected) { MediaSrc.RADIO -> Tab.RADIO; MediaSrc.TUNEIN -> Tab.TUNEIN; MediaSrc.SPOTIFY -> Tab.SPOTIFY; else -> Tab.NOW }) }
     BoxWithConstraints(Modifier.fillMaxSize().background(C.Bg)) {
         val scale = minOf(maxWidth.value / 960f, maxHeight.value / 540f)
         CompositionLocalProvider(LocalScale provides scale) {
@@ -302,6 +303,17 @@ private fun ListRow(title: String, sub: String, trailing: @Composable () -> kotl
     Box(Modifier.fillMaxWidth().height(1.dp).background(C.Border))
 }
 
+/** A Spotify track row with both PLAY and start-a-RADIO-on-this-song actions. */
+@Composable
+private fun SpTrackRow(it: SpItem, onPlay: () -> kotlin.Unit, onRadio: () -> kotlin.Unit) {
+    ListRow(it.name, it.sub.ifBlank { it.kind }, {
+        Row(horizontalArrangement = Arrangement.spacedBy(scaledDp(6f)), verticalAlignment = Alignment.CenterVertically) {
+            Button("RADIO", onRadio)
+            Button("PLAY", onPlay)
+        }
+    }, image = it.image) { onPlay() }
+}
+
 @Composable
 private fun SearchBar(value: String, onChange: (String) -> kotlin.Unit, hint: String, busy: Boolean, onGo: () -> kotlin.Unit, extra: @Composable () -> kotlin.Unit = {}) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
@@ -344,7 +356,9 @@ private fun RadioTab(now: NowPlaying, radio: RadioUi, a: MediaActions, tw: za.lc
 private fun TuneInTab(t: TuneInUi, s: StreamUi, a: MediaActions) {
     var q by remember { mutableStateOf(t.query) }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
-        SearchBar(q, { q = it }, "Search TuneIn stations, e.g. Jacaranda, 947, Kfm", t.busy, { a.onTuneSearch(q) })
+        SearchBar(q, { q = it }, "Search TuneIn stations, e.g. Jacaranda, 947, Kfm", t.busy, { a.onTuneSearch(q) }) {
+            if (t.results.isNotEmpty()) Button("CLEAR") { q = ""; a.onTuneClear() }
+        }
         if (s.station != null) {
             Card(Modifier.fillMaxWidth(), padding = 6f) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -399,15 +413,17 @@ private fun SpotifyTab(sp: SpotifyUi, a: MediaActions) {
             }
         }
     } else {
+        var showDevices by remember { mutableStateOf(false) }
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
             SearchBar(q, { q = it }, "Search Spotify: songs, playlists, albums, artists", sp.busy, { a.onSpSearch(q) }) { Button("MY PLAYLISTS", a.onSpPlaylists) }
             Row(horizontalArrangement = Arrangement.spacedBy(scaledDp(8f)), verticalAlignment = Alignment.CenterVertically) {
                 Label("Logged in as ${sp.user.ifBlank { "Spotify" }}", size = 12f, modifier = Modifier.weight(1f))
-                Button("PLAYERS", a.onSpDevices)
+                Button(if (sp.shuffleOn) "SHUFFLE: ON" else "SHUFFLE: OFF", a.onSpShuffle)
+                Button(if (showDevices) "HIDE PLAYERS" else "PLAYERS") { showDevices = !showDevices; if (showDevices) a.onSpDevices() }
                 Button("LOG OUT", a.onSpLogout)
             }
             if (sp.message.isNotBlank()) Label(sp.message, size = 13f, color = C.Warn)
-            if (sp.devices.isNotEmpty()) {
+            if (showDevices && sp.devices.isNotEmpty()) {
                 Card(Modifier.fillMaxWidth(), padding = 6f) {
                     Column {
                         Label("PICK THE PLAYER THAT IS THIS RADIO", size = 12f)
@@ -415,12 +431,14 @@ private fun SpotifyTab(sp: SpotifyUi, a: MediaActions) {
                     }
                 }
             }
-            val list = if (sp.results.isNotEmpty()) sp.results else sp.playlists
-            Label(if (sp.results.isNotEmpty()) "SEARCH RESULTS" else if (sp.playlists.isNotEmpty()) "YOUR PLAYLISTS" else "SEARCH, OR TAP MY PLAYLISTS", size = 12f)
+            val songs = sp.playlistTracks.isNotEmpty()
+            val list = if (songs) sp.playlistTracks else if (sp.results.isNotEmpty()) sp.results else sp.playlists
+            Label(if (songs) "SONGS · ${sp.playlistName.uppercase()}" else if (sp.results.isNotEmpty()) "SEARCH RESULTS" else if (sp.playlists.isNotEmpty()) "YOUR PLAYLISTS" else "SEARCH, OR TAP MY PLAYLISTS", size = 12f)
             LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
                 items(list.size) { i ->
                     val it = list[i]
-                    ListRow(it.name, it.sub.ifBlank { it.kind }, { Button("PLAY") { a.onSpPlay(it) } }, image = it.image) { a.onSpPlay(it) }
+                    if (it.kind == "track") SpTrackRow(it, onPlay = { if (songs) a.onSpPlaylistTrack(it) else a.onSpPlay(it) }, onRadio = { a.onSpRadio(it) })
+                    else ListRow(it.name, it.sub.ifBlank { it.kind }, { Button("PLAY") { a.onSpPlay(it) } }, image = it.image) { a.onSpPlay(it) }
                 }
             }
         }
