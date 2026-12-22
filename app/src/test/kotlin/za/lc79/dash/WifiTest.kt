@@ -10,6 +10,9 @@ import za.lc79.dash.wifi.ReconnectPolicy
 import za.lc79.dash.wifi.WifiAction
 import za.lc79.dash.wifi.WifiConfig
 import za.lc79.dash.wifi.WifiConfigStore
+import za.lc79.dash.wifi.WifiNet
+import za.lc79.dash.wifi.chooseNetwork
+import za.lc79.dash.wifi.networkOrder
 
 class WifiTest {
     private fun ReconnectPolicy.step(now: Long, visible: Boolean? = null, connected: Boolean = false, enabled: Boolean = true,
@@ -77,12 +80,29 @@ class WifiTest {
         val a = WifiConfigStore(kv)
         assertEquals(WifiConfig(), a.config.value)
         assertTrue(a.config.value.autoConnect); assertTrue(a.config.value.keepAwake); assertFalse(a.config.value.showAtBoot)
-        a.update(WifiConfig(ssid = "  Bok's iPhone ", password = "secret123", autoConnect = false, showAtBoot = true))
+        a.update(WifiConfig(networks = listOf(WifiNet("  Bok's iPhone ", "secret 12+3%"), WifiNet("", "x"), WifiNet("Home Net", "pw")), autoConnect = false, showAtBoot = true))
         val b = WifiConfigStore(kv)                                     // a fresh process, as at boot
-        assertEquals("Bok's iPhone", b.config.value.ssid)               // trimmed
-        assertEquals("secret123", b.config.value.password)
+        assertEquals(listOf(WifiNet("Bok's iPhone", "secret 12+3%"), WifiNet("Home Net", "pw")), b.config.value.networks)   // trimmed, blank dropped, order kept
         assertFalse(b.config.value.autoConnect)
         assertTrue(b.config.value.showAtBoot)
+    }
+
+    @Test fun theSingleHotspotOfOlderVersionsIsKept() {
+        val kv = Mem(); kv.put("ssid", "Old iPhone"); kv.put("pass", "p w")
+        assertEquals(listOf(WifiNet("Old iPhone", "p w")), WifiConfigStore(kv).config.value.networks)
+        val s = WifiConfigStore(kv); s.update(s.config.value.copy(networks = emptyList()))
+        assertTrue("a removed network does not come back", WifiConfigStore(kv).config.value.networks.isEmpty())
+    }
+
+    @Test fun picksTheHighestPriorityNetworkInRange() {
+        val nets = listOf("A", "B", "C").map { WifiNet(it, "p") }
+        assertEquals("B", chooseNetwork(nets, setOf("C", "B"), emptySet(), 0)?.ssid)
+        assertEquals("C", chooseNetwork(nets, setOf("C", "B"), setOf("B"), 0)?.ssid)                    // B keeps refusing
+        assertEquals("B", chooseNetwork(nets, setOf("B"), setOf("B"), 0)?.ssid)                          // nothing better: keep trying it
+        assertEquals(listOf("A", "B", "C", "A"), (0..3).map { chooseNetwork(nets, emptySet(), emptySet(), it)?.ssid })   // all hidden: take turns
+        assertEquals(null, chooseNetwork(emptyList(), setOf("X"), emptySet(), 3))
+        assertEquals(listOf("C", "A", "B"), networkOrder(nets, "C").map { it.ssid })                     // the connected phone's own hotspot first
+        assertEquals(listOf("A", "B", "C"), networkOrder(nets, null).map { it.ssid })
     }
 
     @Test fun eventLogKeepsTheStartAndDropsTheOldMiddle() {

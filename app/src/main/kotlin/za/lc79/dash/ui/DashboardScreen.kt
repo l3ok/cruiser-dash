@@ -52,7 +52,6 @@ import za.lc79.dash.wifi.WifiUi
 
 private fun f1(x: Float) = String.format(Locale.US, "%.1f", x)
 private const val NA = "--"
-private const val MEDIA_STRIP_DP = 140f
 
 @Composable
 fun DashboardScreen(
@@ -110,8 +109,16 @@ fun DashboardScreen(
     twUi: za.lc79.dash.media.TwUi = za.lc79.dash.media.TwUi(),
     startScreen: Int = 0,
     onOpenDevOptions: () -> kotlin.Unit = {},
+    phone: za.lc79.dash.phone.PhoneUi = za.lc79.dash.phone.PhoneUi(),
+    phoneCfg: za.lc79.dash.phone.PhoneConfig = za.lc79.dash.phone.PhoneConfig(),
+    phoneLog: EventLog? = null,
+    phoneActions: PhoneActions = PhoneActions(),
+    volume: za.lc79.dash.audio.VolumeUi = za.lc79.dash.audio.VolumeUi(),
+    onVolume: (Boolean) -> kotlin.Unit = {},
+    onVolumeShown: () -> kotlin.Unit = {},
+    volumeOpen: Boolean = false,
 ) {
-    var screen by remember { mutableStateOf(startScreen) }          // 10 media, 0 dashboard, 1 OBD log, 2 fuel, 3 Wi-Fi, 4 settings, 5 gear calibration, 6 trips, 7 navigation (favourites + holiday), 8 navigation log, 9 fault codes
+    var screen by remember { mutableStateOf(startScreen) }          // 10 media, 0 dashboard, 1 OBD log, 2 fuel, 3 Wi-Fi, 4 settings, 5 gear calibration, 6 trips, 7 navigation (favourites + holiday), 8 navigation log, 9 fault codes, 11 phones
     var mediaForceNow by remember { mutableStateOf(false) }
     if (screen == 10) {
         MediaScreen(mediaNow, mediaSelected, tuneUi, streamUi, spotifyUi, radioUi, mediaActions, twUi, forceNow = mediaForceNow) { screen = 0 }
@@ -127,7 +134,7 @@ fun DashboardScreen(
         return
     }
     if (screen == 4) {
-        SettingsScreen(settings, night, canWriteSettings, settingsActions, onFuelCal = { screen = 2 }, onGearCal = { screen = 5 }, onWifi = { screen = 3 }, onFaults = { screen = 9 }, crash = crash, diag = diag, update = update, updateActions = updateActions, victron = victron, victronLink = state.batteryLink, onSaveVictron = onSaveVictron, places = places, auth = auth, drive = driveActions, speedCal = speedCal, speedCalActions = speedCalActions, debug = DebugActions(onObdLog = { if (log != null) screen = 1 }, onNavLog = { screen = 8 }, onRadioProbe = mediaActions.onProbe, onExportSystem = mediaActions.onExportTuner, onReportOnly = mediaActions.onReportOnly, onOpenDevOptions = onOpenDevOptions, radioMessage = radioUi.message)) { screen = 0 }
+        SettingsScreen(settings, night, canWriteSettings, settingsActions, onFuelCal = { screen = 2 }, onGearCal = { screen = 5 }, onWifi = { screen = 3 }, onPhones = { screen = 11 }, onFaults = { screen = 9 }, crash = crash, diag = diag, update = update, updateActions = updateActions, victron = victron, victronLink = state.batteryLink, onSaveVictron = onSaveVictron, places = places, auth = auth, drive = driveActions, speedCal = speedCal, speedCalActions = speedCalActions, debug = DebugActions(onObdLog = { if (log != null) screen = 1 }, onNavLog = { screen = 8 }, onRadioProbe = mediaActions.onProbe, onExportSystem = mediaActions.onExportTuner, onReportOnly = mediaActions.onReportOnly, onOpenDevOptions = onOpenDevOptions, radioMessage = radioUi.message)) { screen = 0 }
         return
     }
     if (screen == 7) {
@@ -150,6 +157,10 @@ fun DashboardScreen(
         GearScreen(state.engine, gearRatios, gearCapture, gearActions) { screen = 0 }
         return
     }
+    if (screen == 11 && phoneLog != null) {
+        PhoneScreen(phone, phoneCfg, wifiCfg.networks.map { it.ssid }, phoneLog, phoneActions) { screen = 0 }
+        return
+    }
     if (screen == 3 && wifiLog != null) {
         WifiScreen(wifi, wifiCfg, wifiLog, wifiActions, wifiNearby) { screen = 0 }
         return
@@ -162,24 +173,57 @@ fun DashboardScreen(
                 Modifier.fillMaxSize().padding(scaledDp(12f)),
                 verticalArrangement = Arrangement.spacedBy(gap),
             ) {
-                TopStrip(state, bt, trip, wifi, onOpenLog = { if (log != null) screen = 1 }, onOpenWifi = { screen = 3 }, onOpenSettings = { screen = 4 }, onToggleTrip = { fuelActions.onTrip(!trip.on) }, updateAvailable = update.available, onOpenFaults = { screen = 9 })
+                TopStrip(state, bt, trip, wifi, phone, onOpenLog = { if (log != null) screen = 1 }, onOpenWifi = { screen = 3 }, onOpenPhones = { screen = 11 }, onOpenSettings = { screen = 4 }, onToggleTrip = { fuelActions.onTrip(!trip.on) }, updateAvailable = update.available, onOpenFaults = { screen = 9 })
                 StatusBanner(state, bt, onBanner)
                 Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
-                        FuelBatteryCard(state.engine, state.battery, history, Modifier.weight(1f).fillMaxWidth(), onTrips = { screen = 6 }) { screen = 2 }
-                        NavStrip(nav, navAccess, navActions, Modifier.weight(1f).fillMaxWidth(), connected = navListening) { screen = 7 }
+                        NavStrip(nav, navAccess, navActions, Modifier.weight(0.85f).fillMaxWidth(), connected = navListening, places = places, pa = placesActions) { screen = 7 }
+                        FuelBatteryCard(state.engine, state.battery, history, Modifier.weight(1f).fillMaxWidth(), onTrips = { screen = 6 }, onEcon = {
+                            settingsActions.onEdit { it.copy(units = it.units.copy(econ = if (it.units.econ == za.lc79.dash.settings.EconUnit.L100) za.lc79.dash.settings.EconUnit.KML else za.lc79.dash.settings.EconUnit.L100)) }
+                        }) { screen = 2 }
                     }
-                    EngineColumn(state.engine, history, Modifier.weight(1f).fillMaxHeight()) {
-                        MediaStrip(mediaNow, mediaSelected, mediaActions, Modifier.fillMaxWidth().height(scaledDp(MEDIA_STRIP_DP)), twUi, streamUi, onOpenNow = { mediaForceNow = true; screen = 10 }) { screen = 10 }
+                    EngineColumn(state.engine, history, Modifier.weight(1f).fillMaxHeight()) { m ->
+                        MediaStrip(mediaNow, mediaSelected, mediaActions, m, twUi, streamUi, tuneUi, spotifyUi, onOpenNow = { mediaForceNow = true; screen = 10 }) { screen = 10 }
                     }
                 }
+            }
+            VolumeCorner(volume, volumeOpen, onVolume, onVolumeShown, Modifier.align(Alignment.BottomEnd))
+        }
+    }
+}
+
+/** Tap the bottom right corner for the volume; it goes away 3 s after the last tap. */
+@Composable
+private fun VolumeCorner(v: za.lc79.dash.audio.VolumeUi, open: Boolean, onStep: (Boolean) -> kotlin.Unit, onShown: () -> kotlin.Unit, modifier: Modifier) {
+    var shown by remember { mutableStateOf(open) }
+    var taps by remember { mutableStateOf(0) }
+    androidx.compose.runtime.LaunchedEffect(shown, taps) { if (shown) { kotlinx.coroutines.delay(3_000); shown = false } }
+    if (!shown) {
+        Box(modifier.width(scaledDp(130f)).height(scaledDp(110f)).pointerInput(Unit) { detectTapGestures { shown = true; onShown() } })
+        return
+    }
+    Box(modifier.padding(scaledDp(12f)).clip(RoundedCornerShape(scaledDp(12f))).background(C.Bg)) {
+        Card(Modifier.width(scaledDp(330f)).height(scaledDp(100f)).pointerInput(Unit) { detectTapGestures { taps++ } }, padding = 10f) {
+            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(scaledDp(12f))) {
+                VolumeKey("−") { taps++; onStep(false) }
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(scaledDp(5f))) {
+                    Label(if (v.muted) "MUTED" else "VOLUME", size = 12f)
+                    Num(v.level?.toString() ?: NA, 34f)
+                    SegBar((v.level ?: 0) / za.lc79.dash.audio.MAX_VOLUME.toFloat(), C.Red, Modifier.fillMaxWidth().height(scaledDp(7f)), segments = 15)
+                }
+                VolumeKey("+") { taps++; onStep(true) }
             }
         }
     }
 }
 
 @Composable
-private fun TopStrip(s: DashboardState, bt: BtStatus, trip: TripStatus, wifi: WifiUi, onOpenLog: () -> kotlin.Unit, onOpenWifi: () -> kotlin.Unit, onOpenSettings: () -> kotlin.Unit, onToggleTrip: () -> kotlin.Unit, updateAvailable: Boolean = false, onOpenFaults: () -> kotlin.Unit = {}) {
+private fun VolumeKey(text: String, onClick: () -> kotlin.Unit) {
+    Box(Modifier.width(scaledDp(76f)).fillMaxHeight().clip(RoundedCornerShape(scaledDp(10f))).background(C.Track).clickable { onClick() }, contentAlignment = Alignment.Center) { Num(text, 40f) }
+}
+
+@Composable
+private fun TopStrip(s: DashboardState, bt: BtStatus, trip: TripStatus, wifi: WifiUi, phone: za.lc79.dash.phone.PhoneUi, onOpenLog: () -> kotlin.Unit, onOpenWifi: () -> kotlin.Unit, onOpenPhones: () -> kotlin.Unit, onOpenSettings: () -> kotlin.Unit, onToggleTrip: () -> kotlin.Unit, updateAvailable: Boolean = false, onOpenFaults: () -> kotlin.Unit = {}) {
     val e = s.engine
     val simLabel = when {
         s.engineLink == LinkState.SIM && s.batteryLink == LinkState.SIM -> "SIM"
@@ -193,7 +237,7 @@ private fun TopStrip(s: DashboardState, bt: BtStatus, trip: TripStatus, wifi: Wi
             Modifier.height(scaledDp(40f)).pointerInput(Unit) { detectTapGestures(onLongPress = { onOpenLog() }, onTap = { onOpenSettings() }) },
         )
         Spacer(Modifier.width(scaledDp(30f)))
-        Inline("SPEED", e?.speedKmh?.toString() ?: NA, "km/h")
+        Inline("SPEED", U.cfg.dist(e?.speedKmh), U.cfg.speedUnit)
         Spacer(Modifier.width(scaledDp(26f)))
         Inline("RPM", e?.rpm?.toString() ?: NA, "")
         Spacer(Modifier.width(scaledDp(26f)))
@@ -203,7 +247,7 @@ private fun TopStrip(s: DashboardState, bt: BtStatus, trip: TripStatus, wifi: Wi
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (simLabel != null) { Pill(simLabel, C.Warn); Spacer(Modifier.width(scaledDp(12f))) }
                 if (s.engineLink == LinkState.ENGINE_OFF) { Pill("ENGINE OFF", C.Dim); Spacer(Modifier.width(scaledDp(12f))) }
-                Dot("BT", if (bt.state == BtState.ON) C.Ok else C.Track)
+                Dot(phone.batteryPct?.let { "BT $it%" } ?: "BT", if (bt.state != BtState.ON) C.Track else if ((phone.batteryPct ?: 100) <= 20) C.Warn else C.Ok, Modifier.clickable { onOpenPhones() })
                 Spacer(Modifier.width(scaledDp(12f)))
                 Dot("OBD", linkColor(s.engineLink), Modifier.clickable { onOpenLog() })
                 Spacer(Modifier.width(scaledDp(12f)))
@@ -272,11 +316,8 @@ private fun StatusBanner(s: DashboardState, bt: BtStatus, onTap: (Banner) -> kot
     ) { Label(msg, size = 14f, color = C.Text) }
 }
 
-/** NOW/AVERAGE fuel consumption, in L/100km or (tap to flip) km/L. */
 @Composable
-private fun FuelMini(label: String, l100: Float?, kmPerL: Boolean) {
-    val value = when { l100 == null -> NA; kmPerL -> if (l100 > 0f) f1(100f / l100) else NA; else -> f1(l100) }
-    val unit = if (kmPerL) "km/L" else "L/100"
+private fun FuelMini(label: String, value: String, unit: String) {
     Column {
         Label(label, size = 10f)
         Row(verticalAlignment = Alignment.Bottom) {
@@ -288,14 +329,13 @@ private fun FuelMini(label: String, l100: Float?, kmPerL: Boolean) {
 
 /** Fuel range and the 2nd (house) battery side by side in one row — each on its own, they had more detail than fits on this screen. */
 @Composable
-private fun FuelBatteryCard(e: EngineState?, b: BatteryState?, h: History, modifier: Modifier, onTrips: () -> kotlin.Unit, onClick: () -> kotlin.Unit) {
+private fun FuelBatteryCard(e: EngineState?, b: BatteryState?, h: History, modifier: Modifier, onTrips: () -> kotlin.Unit, onEcon: () -> kotlin.Unit, onClick: () -> kotlin.Unit) {
     val pct = e?.fuelLevelPct
     val fuelLevel = when { pct == null -> Level.Normal; pct < 10 -> Level.Alert; pct < 20 -> Level.Warn; else -> Level.Normal }
     val fuelAlert = fuelLevel == Level.Alert
     val soc = b?.socPct
     val battAlert = soc != null && soc < 20f
     val a = b?.currentA
-    var kmPerL by remember { mutableStateOf(false) }
     // Separate cards, so an alert colours only the reading it belongs to.
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(scaledDp(10f))) {
         Card(Modifier.weight(1f).fillMaxHeight().clickable { onClick() }, alert = fuelAlert) {
@@ -306,23 +346,17 @@ private fun FuelBatteryCard(e: EngineState?, b: BatteryState?, h: History, modif
                 }
                 Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Row(verticalAlignment = Alignment.Bottom) {
-                        Num(e?.rangeKm?.toString() ?: NA, 40f, levelColor(fuelLevel))
-                        Unit(" km", 15f, Modifier.padding(bottom = scaledDp(7f)))
+                        Num(U.cfg.dist(e?.rangeKm), 40f, levelColor(fuelLevel))
+                        Unit(" ${U.cfg.distUnit}", 15f, Modifier.padding(bottom = scaledDp(7f)))
                     }
                     Sparkline(h.l100, 0f, 30f, if (fuelAlert) C.Text else C.Red, Modifier.weight(1f).fillMaxHeight().padding(start = scaledDp(10f)))
                 }
                 Label(e?.fuelLitres?.let { "${it.toInt()} L · ${pct}%" } ?: NA, size = 11f, color = if (fuelAlert) C.Text else C.Dim)
-                // Tap to flip NOW/AVERAGE between L/100km and km/L; FLOW has no per-distance equivalent, so it stays L/h.
-                Row(Modifier.fillMaxWidth().clickable { kmPerL = !kmPerL }, horizontalArrangement = Arrangement.SpaceBetween) {
-                    FuelMini("NOW", e?.instL100, kmPerL)
-                    FuelMini("AVERAGE", e?.avgL100, kmPerL)
-                    Column {
-                        Label("FLOW", size = 10f)
-                        Row(verticalAlignment = Alignment.Bottom) {
-                            Num(e?.fuelRateLph?.let { f1(it) } ?: NA, 20f)
-                            Unit(" L/h", 10f, Modifier.padding(bottom = scaledDp(2f)))
-                        }
-                    }
+                // Tap to switch L/100km and km/L (same setting as Settings > Units); a flow has no per-distance form.
+                Row(Modifier.fillMaxWidth().clickable { onEcon() }, horizontalArrangement = Arrangement.SpaceBetween) {
+                    FuelMini("NOW", U.cfg.econ(e?.instL100), U.cfg.econUnit)
+                    FuelMini("AVERAGE", U.cfg.econ(e?.avgL100), U.cfg.econUnit)
+                    FuelMini("FLOW", e?.fuelRateLph?.let { f1(it) } ?: NA, "L/h")
                 }
             }
         }
@@ -352,10 +386,11 @@ private fun FuelBatteryCard(e: EngineState?, b: BatteryState?, h: History, modif
 }
 
 @Composable
-private fun EngineColumn(e: EngineState?, h: History, modifier: Modifier, media: @Composable () -> kotlin.Unit = {}) {
+private fun EngineColumn(e: EngineState?, h: History, modifier: Modifier, media: @Composable (Modifier) -> kotlin.Unit = {}) {
     val gap = scaledDp(10f)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(gap)) {
-        // Boost and coolant (the 5-speed manual has no gearbox temperature sender) side by side — the freed height goes to media.
+        media(Modifier.weight(1.6f).fillMaxWidth())
+        // Boost and coolant (the 5-speed manual has no gearbox temperature sender) side by side.
         val gb = e?.coolantC
         val level = when { gb == null -> Level.Normal; gb >= 108 -> Level.Alert; gb >= 102 -> Level.Warn; else -> Level.Normal }
         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
@@ -364,8 +399,8 @@ private fun EngineColumn(e: EngineState?, h: History, modifier: Modifier, media:
                     Label("TURBO BOOST")
                     Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Row(verticalAlignment = Alignment.Bottom) {
-                            Num(e?.boostKpa?.toString() ?: NA, 40f)
-                            Unit(" kPa", 15f, Modifier.padding(bottom = scaledDp(7f)))
+                            Num(U.cfg.boost(e?.boostKpa), 40f)
+                            Unit(" ${U.cfg.pressUnit}", 15f, Modifier.padding(bottom = scaledDp(7f)))
                         }
                         Sparkline(h.boost, 0f, 150f, C.Red, Modifier.weight(1f).fillMaxHeight().padding(start = scaledDp(10f)))
                     }
@@ -377,21 +412,20 @@ private fun EngineColumn(e: EngineState?, h: History, modifier: Modifier, media:
                     Label("COOLANT", color = if (level == Level.Alert) C.Text else C.Dim)
                     Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Row(verticalAlignment = Alignment.Bottom) {
-                            Num(gb?.toString() ?: NA, 40f, levelColor(level))
-                            Unit(" °C", 15f, Modifier.padding(bottom = scaledDp(7f)))
+                            Num(U.cfg.temp(gb), 40f, levelColor(level))
+                            Unit(" ${U.cfg.tempUnit}", 15f, Modifier.padding(bottom = scaledDp(7f)))
                         }
                         Sparkline(h.coolant, 50f, 120f, if (level == Level.Alert) C.Text else C.Red, Modifier.weight(1f).fillMaxHeight().padding(start = scaledDp(10f)))
                     }
                 }
             }
         }
-        media()
-        // four compact readings in one row (frees the height the media strip needs)
-        Row(Modifier.weight(0.95f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-            StatTile("RAIL", e?.fuelRailMpa?.let { f1(it) } ?: NA, "MPa", Modifier.weight(1f).fillMaxHeight(), size = 30f)
+        // four compact readings in one row
+        Row(Modifier.weight(0.8f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+            StatTile("RAIL", U.cfg.rail(e?.fuelRailMpa), U.cfg.railUnit, Modifier.weight(1f).fillMaxHeight(), size = 24f)
             StatTile("ECU", e?.ecuVolts?.let { f1(it) } ?: NA, "V", Modifier.weight(1f).fillMaxHeight(), size = 30f)
             StatTile("LOAD", e?.loadPct?.toString() ?: NA, "%", Modifier.weight(1f).fillMaxHeight(), size = 30f)
-            StatTile("INTAKE", e?.intakeC?.toString() ?: NA, "°C", Modifier.weight(1f).fillMaxHeight(), size = 30f)
+            StatTile("INTAKE", U.cfg.temp(e?.intakeC), U.cfg.tempUnit, Modifier.weight(1f).fillMaxHeight(), size = 30f)
         }
     }
 }

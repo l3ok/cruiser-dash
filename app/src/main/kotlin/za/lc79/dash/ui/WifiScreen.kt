@@ -13,12 +13,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
@@ -44,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import za.lc79.dash.wifi.EventLog
 import za.lc79.dash.wifi.NearbyNet
 import za.lc79.dash.wifi.WifiConfig
+import za.lc79.dash.wifi.WifiNet
 import za.lc79.dash.wifi.WifiPhase
 import za.lc79.dash.wifi.WifiUi
 
@@ -79,8 +83,8 @@ fun WifiScreen(ui: WifiUi, cfg: WifiConfig, log: EventLog, a: WifiActions, nearb
     BoxWithConstraints(Modifier.fillMaxSize().background(C.Bg)) {
         val scale = minOf(maxWidth.value / 960f, maxHeight.value / 540f)
         CompositionLocalProvider(LocalScale provides scale) {
-            var ssid by remember(cfg.ssid) { mutableStateOf(cfg.ssid) }
-            var pass by remember(cfg.password) { mutableStateOf(cfg.password) }
+            var ssid by remember { mutableStateOf("") }
+            var pass by remember { mutableStateOf("") }
             var showPass by remember { mutableStateOf(false) }
             var picker by remember { mutableStateOf(pickerOpen) }
             var msg by remember { mutableStateOf("") }
@@ -106,7 +110,7 @@ fun WifiScreen(ui: WifiUi, cfg: WifiConfig, log: EventLog, a: WifiActions, nearb
                 }
                 val up = if (ui.connectedSinceMs > 0) (SystemClock.elapsedRealtime() - ui.connectedSinceMs) / 1000 else null
                 Row(horizontalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
-                    Stat("HOTSPOT", ui.ssid.ifEmpty { "--" }, Modifier.weight(1.6f))
+                    Stat("NETWORK", ui.ssid.ifEmpty { "--" }, Modifier.weight(1.6f))
                     Stat("SIGNAL", ui.rssi?.let { "$it dBm" } ?: "--", Modifier.weight(1f))
                     Stat("BAND", ui.freqMhz?.let { if (it > 4000) "5 GHz" else "2.4 GHz" } ?: "--", Modifier.weight(1f))
                     Stat("LINK", ui.linkMbps?.let { "$it Mbps" } ?: "--", Modifier.weight(1f))
@@ -122,16 +126,28 @@ fun WifiScreen(ui: WifiUi, cfg: WifiConfig, log: EventLog, a: WifiActions, nearb
                 }
                 Card(Modifier.fillMaxWidth()) {
                     Column(verticalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
+                        Label("SAVED NETWORKS · THE HIGHEST ONE IN RANGE IS USED; A CONNECTED PHONE'S OWN HOTSPOT GOES FIRST", size = 11f)
+                        PriorityList(cfg.networks, { it.ssid }, { n -> if (ui.phase == WifiPhase.CONNECTED && ui.ssid == n.ssid) "connected" else if (nearby.any { it.ssid == n.ssid }) "in range" else "not seen" },
+                            { n -> ui.phase == WifiPhase.CONNECTED && ui.ssid == n.ssid }, { a.onSave(cfg.copy(networks = it)) }) { n ->
+                            Button("EDIT") { ssid = n.ssid; pass = n.password; picker = false }
+                        }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            TextBox(ssid, { ssid = it }, "hotspot name: pick from the list or type it", Modifier.weight(1f))
+                            TextBox(ssid, { ssid = it }, "add a network: pick it or type the name", Modifier.weight(1f))
                             Spacer(Modifier.width(scaledDp(8f)))
                             Button(if (picker) "HIDE LIST" else "PICK (${nearby.size})") { picker = !picker; if (picker) a.onOpenPicker() }
                             Spacer(Modifier.width(scaledDp(8f)))
-                            TextBox(pass, { pass = it }, "hotspot password", Modifier.weight(1f), password = !showPass)
+                            TextBox(pass, { pass = it }, "password", Modifier.weight(1f), password = !showPass)
                             Spacer(Modifier.width(scaledDp(8f)))
                             Button(if (showPass) "HIDE" else "SHOW") { showPass = !showPass }
                             Spacer(Modifier.width(scaledDp(8f)))
-                            Button("SAVE") { a.onSave(cfg.copy(ssid = ssid, password = pass)); msg = "Saved. Connecting..."; a.onConnect() }
+                            Button("SAVE") {
+                                val n = WifiNet(ssid.trim(), pass)
+                                if (n.ssid.isEmpty() || n.password.isEmpty()) msg = "Enter both a name and a password." else {
+                                    val known = cfg.networks.any { it.ssid == n.ssid }
+                                    a.onSave(cfg.copy(networks = if (known) cfg.networks.map { if (it.ssid == n.ssid) n else it } else cfg.networks + n))
+                                    msg = "Saved '${n.ssid}'. Connecting…"; ssid = ""; pass = ""; a.onConnect()
+                                }
+                            }
                         }
                         if (picker) {
                             Box(Modifier.fillMaxWidth().height(scaledDp(132f)).clip(RoundedCornerShape(scaledDp(8f))).background(C.Bg).border(1.dp, C.Border, RoundedCornerShape(scaledDp(8f)))) {
@@ -185,6 +201,25 @@ fun WifiScreen(ui: WifiUi, cfg: WifiConfig, log: EventLog, a: WifiActions, nearb
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/** Rows in priority order with move-up and two-tap remove; [extra] adds the row's own buttons. */
+@Composable
+internal fun <T> PriorityList(items: List<T>, name: (T) -> String, sub: (T) -> String, on: (T) -> Boolean, onChange: (List<T>) -> kotlin.Unit, extra: @Composable (T) -> kotlin.Unit) {
+    var removing by remember { mutableStateOf("") }
+    LaunchedEffect(removing) { if (removing.isNotEmpty()) { kotlinx.coroutines.delay(4_000); removing = "" } }
+    Column(Modifier.heightIn(max = scaledDp(150f)).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(scaledDp(5f))) {
+        items.forEachIndexed { i, t ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
+                Num("${i + 1}", 20f, if (on(t)) C.Ok else C.Dim)
+                Text(name(t), color = C.Text, fontSize = scaledSp(16f), fontFamily = Cond, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Label(sub(t), size = 12f, color = if (on(t)) C.Ok else C.Dim)
+                extra(t)
+                if (i > 0) Button("MOVE UP") { onChange(items.toMutableList().apply { add(i - 1, removeAt(i)) }) }
+                Button(if (removing == name(t)) "SURE?" else "REMOVE") { if (removing == name(t)) { removing = ""; onChange(items.filterIndexed { j, _ -> j != i }) } else removing = name(t) }
             }
         }
     }

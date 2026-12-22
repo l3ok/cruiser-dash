@@ -5,7 +5,11 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
 import java.io.File
 import org.junit.Rule
 import org.junit.Test
@@ -145,7 +149,7 @@ class ScreenshotTest {
             za.lc79.dash.wifi.NearbyNet("Bok iPhone", -48, 2462), za.lc79.dash.wifi.NearbyNet("HomeNet", -60, 5200),
             za.lc79.dash.wifi.NearbyNet("Workshop-2G", -72, 2437), za.lc79.dash.wifi.NearbyNet("Neighbour", -85, 2412),
         )
-        rule.setContent { za.lc79.dash.ui.WifiScreen(ui, za.lc79.dash.wifi.WifiConfig("Bok iPhone", "secret123"), log, za.lc79.dash.ui.WifiActions(), nearby, pickerOpen = true) {} }
+        rule.setContent { za.lc79.dash.ui.WifiScreen(ui, za.lc79.dash.wifi.WifiConfig(listOf(za.lc79.dash.wifi.WifiNet("Bok iPhone", "secret123"), za.lc79.dash.wifi.WifiNet("HomeNet", "x"))), log, za.lc79.dash.ui.WifiActions(), nearby, pickerOpen = true) {} }
         rule.mainClock.advanceTimeBy(500)
         val v = rule.activity.window.decorView
         v.measure(View.MeasureSpec.makeMeasureSpec(1024, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
@@ -394,5 +398,64 @@ class ScreenshotTest {
             za.lc79.dash.media.NowPlaying(), za.lc79.dash.media.MediaSrc.SPOTIFY, za.lc79.dash.media.TuneInUi(), za.lc79.dash.media.StreamUi(),
             za.lc79.dash.media.SpotifyUi(loggedIn = true, user = "Demo", playlistName = "Road trip", playlistTracks = songs), za.lc79.dash.media.RadioUi(), za.lc79.dash.ui.MediaActions(),
         ) {}
+    }
+
+    private val favTune = za.lc79.dash.media.TuneInUi(favourites = listOf("Jacaranda FM", "947", "Kfm 94.5", "Radio Sonder Grense").mapIndexed { i, n -> za.lc79.dash.media.Station("s$i", n) })
+    private val lists = za.lc79.dash.media.SpotifyUi(loggedIn = true, shuffleOn = true, playlists = listOf("Road trip", "Rock classics", "Kids").map { za.lc79.dash.media.SpItem("playlist", "spotify:playlist:$it", it) })
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun fullDashboardIdle1024() = renderContent("full-idle-1024x600") {
+        DashboardScreen(normal(), BtStatus(BtState.ON), hist, navAccess = true, places = demoPlaces, tuneUi = favTune,
+            phone = za.lc79.dash.phone.PhoneUi(true, "", za.lc79.dash.phone.PhoneLink.CONNECTED, batteryPct = 80), volume = za.lc79.dash.audio.VolumeUi(14), volumeOpen = true)
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun fullDashboardBusyLargeTextImperial1024() {
+        val old = za.lc79.dash.ui.UiScale.text
+        za.lc79.dash.ui.UiScale.text = 1.25f
+        za.lc79.dash.ui.U.cfg = za.lc79.dash.settings.Units(za.lc79.dash.settings.DistUnit.MI, za.lc79.dash.settings.TempUnit.F, za.lc79.dash.settings.PressUnit.PSI, za.lc79.dash.settings.EconUnit.MPG)
+        try {
+            renderContent("full-busy-1024x600") {
+                DashboardScreen(normal(), BtStatus(BtState.OFF, 3), hist, nav = demoNav, navAccess = true, places = demoPlaces, mediaNow = playing, mediaSelected = za.lc79.dash.media.MediaSrc.SPOTIFY, spotifyUi = lists)
+            }
+        } finally { za.lc79.dash.ui.UiScale.text = old; za.lc79.dash.ui.U.cfg = za.lc79.dash.settings.Units() }
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun phones1024() {
+        val a = za.lc79.dash.phone.Phone("AA:01", "Bok iPhone 11", "Bok iPhone"); val b = za.lc79.dash.phone.Phone("AA:02", "Work phone")
+        val log = za.lc79.dash.wifi.EventLog(clock = { 1_700_000_000_000L })
+        listOf("phone link: CONNECTED", "connected phone: Bok iPhone 11", "disconnect: hotspot 'Bok iPhone' is hidden: reconnecting Bok iPhone 11 so its automation turns it on (1 of 3)", "connect (auto): Bok iPhone 11").forEach(log::add)
+        renderContent("phones-1024x600") {
+            za.lc79.dash.ui.PhoneScreen(
+                za.lc79.dash.phone.PhoneUi(true, "", za.lc79.dash.phone.PhoneLink.CONNECTED, a, false, listOf(a, b, za.lc79.dash.phone.Phone("AA:03", "Tablet"))),
+                za.lc79.dash.phone.PhoneConfig(listOf(a, b)), listOf("Bok iPhone", "HomeNet"), log, za.lc79.dash.ui.PhoneActions(),
+            ) {}
+        }
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h1500dp-land-mdpi", sdk = [34])
+    fun settingsTall() = renderContent("settings-tall-1024x1500", 1024, 1500) {
+        androidx.compose.foundation.layout.Box {
+            za.lc79.dash.ui.SettingsScreen(za.lc79.dash.settings.AppSettings(), night = true, canWriteSettings = true, a = za.lc79.dash.ui.SettingsActions(), onFuelCal = {}, onGearCal = {}, onWifi = {}) {}
+        }
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun volumeCornerOpensOnTapAndHidesAfterThreeQuietSeconds() {
+        val steps = ArrayList<Boolean>()
+        rule.mainClock.autoAdvance = false
+        val n = normal()
+        rule.setContent { DashboardScreen(n, BtStatus(BtState.ON), hist, volume = za.lc79.dash.audio.VolumeUi(14), onVolume = { steps += it }) }
+        rule.mainClock.advanceTimeBy(500)
+        fun shown() = rule.onAllNodes(hasText("VOLUME")).fetchSemanticsNodes().isNotEmpty()
+        org.junit.Assert.assertFalse(shown())
+        rule.onRoot().performTouchInput { click(androidx.compose.ui.geometry.Offset(width - 40f, height - 40f)) }
+        rule.mainClock.advanceTimeBy(500); org.junit.Assert.assertTrue(shown())
+        rule.mainClock.advanceTimeBy(2_000)
+        rule.onAllNodes(hasText("+"))[0].performTouchInput { click() }
+        rule.mainClock.advanceTimeBy(2_000); org.junit.Assert.assertTrue("a tap restarts the 3 seconds", shown())
+        rule.mainClock.advanceTimeBy(1_500); org.junit.Assert.assertFalse(shown())
+        org.junit.Assert.assertEquals(listOf(true), steps)
     }
 }

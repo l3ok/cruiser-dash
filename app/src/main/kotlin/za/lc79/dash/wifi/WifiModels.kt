@@ -21,14 +21,27 @@ data class WifiUi(
     val note: String = "",
 )
 
+data class WifiNet(val ssid: String, val password: String)
+
+/** [networks] is in priority order: the first one that is in range is used. */
 data class WifiConfig(
-    val ssid: String = "",
-    val password: String = "",
+    val networks: List<WifiNet> = emptyList(),
     val autoConnect: Boolean = true,
     val keepAwake: Boolean = true,
     val probe: Boolean = true,
     val showAtBoot: Boolean = false,
 )
+
+/** Networks in the order to try them: the connected phone's own hotspot first, then the saved priority. */
+fun networkOrder(nets: List<WifiNet>, linkedSsid: String?): List<WifiNet> = nets.sortedBy { if (it.ssid == linkedSsid) 0 else 1 }
+
+/**
+ * The network to join now: the first of [order] that is in the air and not in [failing]. When none is seen (a sleeping iPhone
+ * hotspot does not advertise), each [attempt] tries the next one.
+ */
+fun chooseNetwork(order: List<WifiNet>, visible: Set<String>, failing: Set<String>, attempt: Int): WifiNet? =
+    order.firstOrNull { it.ssid in visible && it.ssid !in failing } ?: order.firstOrNull { it.ssid in visible }
+        ?: if (order.isEmpty()) null else order[attempt % order.size]
 
 /** A network seen in the latest scan (strongest access point per name). */
 data class NearbyNet(val ssid: String, val rssi: Int, val freqMhz: Int)
@@ -68,19 +81,28 @@ class WifiConfigStore(private val kv: KeyValues) {
     val config: StateFlow<WifiConfig> = _config.asStateFlow()
 
     private fun load() = WifiConfig(
-        ssid = kv.get("ssid") ?: "",
-        password = kv.get("pass") ?: "",
+        networks = loadNets(),
         autoConnect = kv.get("auto") != "0",
         keepAwake = kv.get("awake") != "0",
         probe = kv.get("probe") != "0",
         showAtBoot = kv.get("boot") == "1",
     )
 
-    fun update(c: WifiConfig) {
-        kv.put("ssid", c.ssid.trim()); kv.put("pass", c.password)
+    /** Until v45 there was a single hotspot under "ssid"/"pass"; it becomes the first network. */
+    private fun loadNets(): List<WifiNet> {
+        val raw = kv.get("nets") ?: return kv.get("ssid")?.takeIf { it.isNotEmpty() }?.let { listOf(WifiNet(it, kv.get("pass").orEmpty())) }.orEmpty()
+        return raw.lines().mapNotNull { l ->
+            val p = l.split(' ').map { java.net.URLDecoder.decode(it, "UTF-8") }
+            if (p[0].isEmpty()) null else WifiNet(p[0], p.getOrElse(1) { "" })
+        }
+    }
+
+    fun update(new: WifiConfig) {
+        val c = new.copy(networks = new.networks.map { it.copy(ssid = it.ssid.trim()) }.filter { it.ssid.isNotEmpty() }.distinctBy { it.ssid })
+        kv.put("nets", c.networks.joinToString("\n") { n -> java.net.URLEncoder.encode(n.ssid, "UTF-8") + " " + java.net.URLEncoder.encode(n.password, "UTF-8") })
         kv.put("auto", if (c.autoConnect) "1" else "0"); kv.put("awake", if (c.keepAwake) "1" else "0")
         kv.put("probe", if (c.probe) "1" else "0"); kv.put("boot", if (c.showAtBoot) "1" else "0")
-        _config.value = c.copy(ssid = c.ssid.trim())
+        _config.value = c
     }
 
     /** Re-read from storage (the boot receiver runs in a fresh process before the UI exists). */

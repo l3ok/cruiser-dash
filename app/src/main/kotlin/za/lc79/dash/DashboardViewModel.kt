@@ -26,6 +26,12 @@ class DashboardViewModel(private val app: Application) : AndroidViewModel(app) {
     val trip: StateFlow<TripStatus> get() = obd.trip
     val state: StateFlow<DashboardState> get() = graph.state
     val wifi get() = graph.wifi
+    val phone get() = graph.phone
+    val volume get() = graph.volume
+    fun exportPhones(): String? {
+        val name = "cruiser-phones-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".txt"
+        return saveToDownloads(name, "text/plain", phone.exportText().toByteArray())
+    }
     val tripMeters get() = obd.meters.state
     val nav get() = graph.nav
     val planner get() = graph.planner

@@ -46,12 +46,12 @@ private fun TripCard(index: Int, m: TripMeter, onReset: () -> kotlin.Unit, modif
             }
             Label("since " + SimpleDateFormat("EEE d MMM HH:mm", Locale.US).format(Date(m.startWallMs)), size = 12f)
             Row(verticalAlignment = Alignment.Bottom) {
-                Num(f(m.km), 64f)
-                Unit(" km", 20f, Modifier.padding(bottom = scaledDp(12f)))
+                Num(U.cfg.dist(m.km, 1), 64f)
+                Unit(" ${U.cfg.distUnit}", 20f, Modifier.padding(bottom = scaledDp(12f)))
             }
             Row(Modifier.fillMaxWidth()) {
-                Column(Modifier.weight(1f)) { Row2("TIME", "${hm(m.engineMs)} h"); Row2("MOVING", "${hm(m.movingMs)} h"); Row2("MAX SPEED", "${m.maxKmh} km/h") }
-                Column(Modifier.weight(1f)) { Row2("AVG SPEED", "${f(m.avgKmh, 0)} km/h"); Row2("FUEL USED", "${f(m.litres)} L"); Row2("AVERAGE", "${f(m.l100)} L/100") }
+                Column(Modifier.weight(1f)) { Row2("TIME", "${hm(m.engineMs)} h"); Row2("MOVING", "${hm(m.movingMs)} h"); Row2("MAX SPEED", "${U.cfg.dist(m.maxKmh)} ${U.cfg.speedUnit}") }
+                Column(Modifier.weight(1f)) { Row2("AVG SPEED", "${U.cfg.dist(m.avgKmh)} ${U.cfg.speedUnit}"); Row2("FUEL USED", "${f(m.litres)} L"); Row2("AVERAGE", "${U.cfg.econ(m.l100)} ${U.cfg.econUnit}") }
             }
         }
     }

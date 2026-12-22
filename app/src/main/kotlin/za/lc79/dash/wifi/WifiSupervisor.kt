@@ -77,6 +77,35 @@ class WifiSupervisor(private val app: Context, val store: WifiConfigStore) {
     private var lastProbeFailLog = 0L
     private var suggestedKey = ""
     private var lastScanLine = ""
+    /** The hotspot of the phone that is connected over Bluetooth; it goes before the saved priority. */
+    @Volatile var linkedSsid: () -> String? = { null }
+    @Volatile private var target: WifiNet? = null
+    @Volatile private var levels: Map<String, Int>? = null
+    private var attempt = 0
+    private var failures = 0
+    private val failingUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private var lastBetterScan = 0L
+    private val lastUpgrade = HashMap<String, Long>()
+
+    /** Names in the latest scan; null when scanning gives no answer (never scanned, no permission, location off). */
+    val visibleSsids: Set<String>? get() = levels?.keys
+
+    /** An empty scan only means "nothing in the air" (common far from town) when Android lets this app see results. */
+    private fun canScan(): Boolean {
+        val lm = app.getSystemService(Context.LOCATION_SERVICE) as? android.location.LocationManager
+        return app.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED &&
+            (Build.VERSION.SDK_INT < 28 || lm?.isLocationEnabled == true)
+    }
+
+    private fun failing() = failingUntil.filterValues { it > now() }.keys
+    private fun order() = networkOrder(store.config.value.networks, linkedSsid())
+    private fun retarget(): WifiNet? {
+        val t = chooseNetwork(order(), levels?.keys.orEmpty(), failing(), attempt)
+        if (t?.ssid != target?.ssid && t != null) log.add("target network: '${t.ssid}'")
+        target = t
+        visible = t?.let { n -> levels?.containsKey(n.ssid) }
+        return t
+    }
 
     private fun now() = SystemClock.elapsedRealtime()
 
@@ -122,7 +151,7 @@ class WifiSupervisor(private val app: Context, val store: WifiConfigStore) {
         val loc = app.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
         log.add("permissions: INTERNET granted=$inet, FINE_LOCATION granted=$loc, build=${Build.DISPLAY}")
         val cfg = store.config.value
-        log.add("config: ssid='${cfg.ssid}' password=${if (cfg.password.isEmpty()) "not set" else "set"} auto-connect=${cfg.autoConnect} keep-awake=${cfg.keepAwake} probe=${cfg.probe}")
+        log.add("config: networks=${cfg.networks.map { it.ssid }} auto-connect=${cfg.autoConnect} keep-awake=${cfg.keepAwake} probe=${cfg.probe}")
         val f = IntentFilter().apply {
             addAction(WifiManager.WIFI_STATE_CHANGED_ACTION)
             addAction(WifiManager.SUPPLICANT_STATE_CHANGED_ACTION)
@@ -173,15 +202,17 @@ class WifiSupervisor(private val app: Context, val store: WifiConfigStore) {
         val sup = ci?.supplicantState
         val raw = ci?.ssid?.trim('"') ?: ""
         val any = sup == SupplicantState.COMPLETED && raw.isNotEmpty() && raw != "<unknown ssid>"
-        val target = cfg.ssid.isNotEmpty() && raw == cfg.ssid
+        val known = if (any) cfg.networks.firstOrNull { it.ssid == raw } else null
+        if (known != null) target = known
+        val want = target?.ssid.orEmpty()
         val connecting = sup == SupplicantState.ASSOCIATING || sup == SupplicantState.ASSOCIATED ||
             sup == SupplicantState.AUTHENTICATING || sup == SupplicantState.FOUR_WAY_HANDSHAKE ||
             sup == SupplicantState.GROUP_HANDSHAKE
-        val up = enabled && any && (target || cfg.ssid.isEmpty())
+        val up = enabled && any && (known != null || cfg.networks.isEmpty())
         val phase = when {
             !enabled -> WifiPhase.OFF
             up -> WifiPhase.CONNECTED
-            cfg.ssid.isEmpty() -> WifiPhase.NOT_CONFIGURED
+            cfg.networks.isEmpty() -> WifiPhase.NOT_CONFIGURED
             connecting -> WifiPhase.CONNECTING
             visible == true -> WifiPhase.DISCONNECTED_VISIBLE
             visible == false -> WifiPhase.DISCONNECTED_HIDDEN
@@ -191,7 +222,7 @@ class WifiSupervisor(private val app: Context, val store: WifiConfigStore) {
             lastRssi = ci?.rssi; lastFreq = ci?.frequency; lastLink = ci?.linkSpeed
         }
         if (up && !wasUp) {
-            wasUp = true; upSince = now(); policy.onConnected()
+            wasUp = true; upSince = now(); policy.onConnected(); failures = 0; failingUntil.remove(raw)
             val note = if (dropAt != 0L) " (was down ${(now() - dropAt) / 1000}s)" else ""
             log.add("CONNECTED to '$raw' bssid=${ci?.bssid} signal=${ci?.rssi} dBm ${ci?.frequency} MHz link=${ci?.linkSpeed} Mbps$note")
         } else if (!up && wasUp) {
@@ -202,19 +233,16 @@ class WifiSupervisor(private val app: Context, val store: WifiConfigStore) {
                     "Last signal=${lastRssi} dBm ${lastFreq} MHz link=${lastLink} Mbps internet(validated=$validated probe=$probeOk) ip=$ip supplicant=$sup",
             )
         }
-        if (any && raw != cfg.ssid && cfg.ssid.isNotEmpty() && phase != WifiPhase.CONNECTED) {
-            _ui.value = _ui.value.copy(note = "connected to another network: '$raw'")
-        }
         _ui.value = WifiUi(
-            phase = phase, ssid = if (any) raw else cfg.ssid,
+            phase = phase, ssid = if (any) raw else want,
             rssi = if (up) ci?.rssi else null, freqMhz = if (up) ci?.frequency else null, linkMbps = if (up) ci?.linkSpeed else null,
             ip = ip, internetOk = if (up) (probeOk ?: validated) else null,   // probe unavailable -> Android's validation
             connectedSinceMs = if (up) upSince else 0, drops = drops, lastCause = lastCause,
             note = when {
                 sup == SupplicantState.COMPLETED && raw == "<unknown ssid>" -> "SSID hidden: needs location permission and Location ON"
-                any && raw != cfg.ssid && cfg.ssid.isNotEmpty() -> "connected to another network: '$raw'"
-                visible == true && !up -> "hotspot visible ($visibleInfo)"
-                visible == false && !up && cfg.ssid.isNotEmpty() -> "hotspot NOT visible: open Personal Hotspot on the phone"
+                any && !up && cfg.networks.isNotEmpty() -> "connected to another network: '$raw'"
+                visible == true && !up -> "'$want' visible ($visibleInfo)"
+                visible == false && !up && want.isNotEmpty() -> "'$want' NOT visible: open Personal Hotspot on the phone"
                 legacyRefusedNote.isNotEmpty() -> legacyRefusedNote
                 else -> ""
             },
@@ -236,15 +264,18 @@ class WifiSupervisor(private val app: Context, val store: WifiConfigStore) {
         val cfg = store.config.value
         val res = try { wm.scanResults } catch (_: SecurityException) { emptyList() }
         _nearby.value = nearbyFrom(res.map { RawScan(it.SSID, it.level, it.frequency) }, _ui.value.ssid.takeIf { _ui.value.phase == WifiPhase.CONNECTED }, _ui.value.rssi, _ui.value.freqMhz)
-        if (res.isEmpty() && cfg.ssid.isNotEmpty()) {
+        levels = if (res.isEmpty() && !canScan()) null else res.filter { !it.SSID.isNullOrEmpty() }.groupBy { it.SSID }.mapValues { (_, v) -> v.maxOf { it.level } }
+        if (res.isEmpty() && cfg.networks.isNotEmpty()) {
             val line = "scan: 0 results (location permission off, Location services off, or throttled)"
             if (line != lastScanLine) { lastScanLine = line; log.add(line) }
         }
-        if (cfg.ssid.isEmpty()) return
-        val hit = res.filter { it.SSID == cfg.ssid }.maxByOrNull { it.level }
+        if (cfg.networks.isEmpty() || levels == null) return
+        if (_ui.value.phase != WifiPhase.CONNECTED) retarget()
+        val want = target?.ssid ?: return
+        val hit = res.filter { it.SSID == want }.maxByOrNull { it.level }
         val nowVisible = hit != null
         val info = if (hit != null) "${hit.level} dBm ${hit.frequency} MHz ${hit.BSSID}" else ""
-        val line = "scan: ${res.size} networks, hotspot ${if (hit != null) "VISIBLE ($info)" else "NOT visible"}"
+        val line = "scan: ${res.size} networks, '$want' ${if (hit != null) "VISIBLE ($info)" else "NOT visible"}"
         if (nowVisible != visible || line != lastScanLine && (nowVisible || visible != false)) { log.add(line) }
         lastScanLine = line
         visible = nowVisible; visibleInfo = info
@@ -263,21 +294,43 @@ class WifiSupervisor(private val app: Context, val store: WifiConfigStore) {
                 val st = _ui.value
                 val enabled = try { wm.isWifiEnabled } catch (_: Exception) { true }
                 updateLock(cfg.keepAwake)
-                for (a in policy.decide(now(), cfg.ssid.isNotEmpty(), cfg.autoConnect, enabled, st.phase == WifiPhase.CONNECTED, visible)) {
+                for (a in policy.decide(now(), cfg.networks.isNotEmpty(), cfg.autoConnect, enabled, st.phase == WifiPhase.CONNECTED, visible)) {
                     when (a) {
                         WifiAction.ENABLE_WIFI -> {
                             val r = try { wm.setWifiEnabled(true) } catch (e: Exception) { false }
                             log.add("Wi-Fi was off: setWifiEnabled(true) -> $r")
                         }
                         WifiAction.SCAN -> scanNow(quiet = true)
-                        WifiAction.CONNECT -> connectNow("auto")
+                        WifiAction.CONNECT -> {
+                            val t = retarget()
+                            if (visible == true && t != null) {
+                                // Seen but it will not join (wrong password?): let the next network have a turn.
+                                if (++failures > 3) { failingUntil[t.ssid] = now() + 300_000; failures = 0; log.add("'${t.ssid}' does not join; skipping it for 5 minutes"); retarget() }
+                            }
+                            connectTo(target, "auto")
+                            if (visible != true) attempt++
+                        }
                     }
                 }
+                if (st.phase == WifiPhase.CONNECTED && cfg.autoConnect) upgrade(st.ssid)
             } catch (e: Exception) {
                 log.add("! control loop error: ${e.javaClass.simpleName}: ${e.message}")
             }
             delay(2_000)
         }
+    }
+
+    /** On a lower-priority network: look around now and then, and move up when a better one is clearly in range. */
+    private fun upgrade(current: String) {
+        val better = order().takeWhile { it.ssid != current }
+        if (better.isEmpty() || order().none { it.ssid == current }) return
+        if (now() - lastBetterScan >= 90_000) { lastBetterScan = now(); scanNow(quiet = true); return }
+        val skip = failing()
+        val t = better.firstOrNull { (levels?.get(it.ssid) ?: -127) >= -72 && it.ssid !in skip && now() - (lastUpgrade[it.ssid] ?: -600_000L) >= 600_000L } ?: return
+        lastUpgrade[t.ssid] = now()
+        log.add("'${t.ssid}' has priority over '$current' and is in range: switching")
+        target = t
+        connectTo(t, "priority")
     }
 
     fun scanNow(quiet: Boolean = false) {
@@ -287,9 +340,14 @@ class WifiSupervisor(private val app: Context, val store: WifiConfigStore) {
 
     @Suppress("DEPRECATION")
     fun connectNow(reason: String = "manual") {
-        val cfg = store.config.value
-        if (cfg.ssid.isEmpty()) { log.add("connect ($reason): no hotspot name set"); return }
-        if (cfg.password.isEmpty()) { log.add("connect ($reason): no password set"); return }
+        if (_ui.value.phase == WifiPhase.CONNECTED && reason != "manual") return
+        if (reason == "manual") { failingUntil.clear(); failures = 0 }
+        connectTo(retarget(), reason)
+    }
+
+    private fun connectTo(cfg: WifiNet?, reason: String) {
+        if (cfg == null) { log.add("connect ($reason): no network saved"); return }
+        if (cfg.password.isEmpty()) { log.add("connect ($reason): no password set for '${cfg.ssid}'"); return }
         val key = cfg.ssid + "\u0000" + cfg.password
         if (key != legacyKey) { legacyId = -1 }
         if (reason == "manual") refusedKey = null                    // the user may just have forgotten the saved copy
@@ -299,7 +357,7 @@ class WifiSupervisor(private val app: Context, val store: WifiConfigStore) {
                 legacyRefusedNote = ""
                 val en = wm.enableNetwork(id, true)
                 val rc = wm.reconnect()
-                log.add("connect ($reason): enableNetwork($id)=$en reconnect()=$rc")
+                log.add("connect ($reason) '${cfg.ssid}': enableNetwork($id)=$en reconnect()=$rc")
                 return
             }
             refusedKey = key
@@ -309,7 +367,7 @@ class WifiSupervisor(private val app: Context, val store: WifiConfigStore) {
     }
 
     @Suppress("DEPRECATION")
-    private fun ensureLegacyNetwork(cfg: WifiConfig, key: String): Int {
+    private fun ensureLegacyNetwork(cfg: WifiNet, key: String): Int {
         val quoted = "\"${cfg.ssid}\""
         val mine = try { wm.configuredNetworks } catch (_: SecurityException) { null }
         if (key == legacyKey && legacyId >= 0 && mine?.any { it.networkId == legacyId } != false) return legacyId
@@ -337,7 +395,7 @@ class WifiSupervisor(private val app: Context, val store: WifiConfigStore) {
         return id
     }
 
-    private fun suggest(cfg: WifiConfig, key: String) {
+    private fun suggest(cfg: WifiNet, key: String) {
         if (Build.VERSION.SDK_INT < 29) { log.add("no way to add networks on this Android version"); return }
         if (suggestedKey == key) return
         try {

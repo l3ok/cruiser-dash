@@ -63,6 +63,9 @@ class MainActivity : ComponentActivity() {
             val trip = vm.trip.collectAsStateWithLifecycle().value
             val wifi = vm.wifi.ui.collectAsStateWithLifecycle().value
             val wifiCfg = vm.wifi.store.config.collectAsStateWithLifecycle().value
+            val volumeUi = vm.volume.ui.collectAsStateWithLifecycle().value
+            val phoneUi = vm.phone.ui.collectAsStateWithLifecycle().value
+            val phoneCfg = vm.phone.store.config.collectAsStateWithLifecycle().value
             val nearby = vm.wifi.nearby.collectAsStateWithLifecycle().value
             val settings = vm.settings.config.collectAsStateWithLifecycle().value
             val night = vm.night.collectAsStateWithLifecycle().value
@@ -108,6 +111,7 @@ class MainActivity : ComponentActivity() {
             // Theme, text size and brightness follow the settings and the sun.
             C.day = !night
             UiScale.text = settings.textScale
+            za.lc79.dash.ui.U.cfg = settings.units
             androidx.compose.runtime.LaunchedEffect(night, settings.dayBrightnessPct, settings.nightBrightnessPct) {
                 window.attributes = window.attributes.also { it.screenBrightness = settings.brightness(night) }
             }
@@ -149,6 +153,9 @@ class MainActivity : ComponentActivity() {
                 speedCal = speedCalUi,
                 mediaNow = mediaNow, mediaSelected = mediaSel, tuneUi = tuneUi, streamUi = streamUi, spotifyUi = spUi, radioUi = radioUi, mediaActions = mediaActions, twUi = twUi,
                 onOpenDevOptions = ::openDeveloperOptions,
+                volume = volumeUi, onVolume = vm.volume::step, onVolumeShown = vm.volume::refresh,
+                phone = phoneUi, phoneCfg = phoneCfg, phoneLog = vm.phone.log,
+                phoneActions = za.lc79.dash.ui.PhoneActions(onSave = vm.phone.store::update, onConnect = vm.phone::connectNow, onDisconnect = vm.phone::disconnectNow, onRefresh = vm.phone::refresh, onExport = vm::exportPhones),
                 speedCalActions = za.lc79.dash.ui.SpeedCalActions(onMode = vm::setSpeedCalMode, onNudge = vm::nudgeSpeedCal, onFreeze = vm::freezeSpeedCal, onReset = vm::resetSpeedCal),
                 update = updateUi, updateActions = UpdateActions(onCheck = vm::checkUpdate, onDownload = vm::downloadUpdate, onInstall = ::installUpdate), victron = victron, onSaveVictron = vm::saveVictron,
                 driveActions = DriveActions(

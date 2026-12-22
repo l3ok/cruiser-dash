@@ -23,7 +23,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import za.lc79.dash.settings.AppSettings
+import za.lc79.dash.settings.DistUnit
+import za.lc79.dash.settings.EconUnit
+import za.lc79.dash.settings.PressUnit
+import za.lc79.dash.settings.TempUnit
 import za.lc79.dash.settings.ThemeMode
+import za.lc79.dash.settings.Units
 
 class SettingsActions(
     val onEdit: ((AppSettings) -> AppSettings) -> kotlin.Unit = {},
@@ -51,11 +56,70 @@ private fun Stepper(label: String, value: Int, onChange: (Int) -> kotlin.Unit) {
     }
 }
 
+@Composable
+private fun <T> UnitRow(label: String, options: List<Pair<String, T>>, selected: T, onPick: (T) -> kotlin.Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
+        Label(label, Modifier.width(scaledDp(190f)), size = 14f)
+        for ((text, v) in options) Choice(text, v == selected) { onPick(v) }
+    }
+}
+
+@Composable
+private fun UnitsCard(u: Units, onChange: (Units) -> kotlin.Unit) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
+            Label("UNITS", size = 13f)
+            UnitRow("SPEED AND DISTANCE", listOf("km/h · km" to DistUnit.KM, "mph · miles" to DistUnit.MI), u.dist) { onChange(u.copy(dist = it)) }
+            UnitRow("FUEL CONSUMPTION", listOf("L/100 km" to EconUnit.L100, "km/L" to EconUnit.KML, "mpg (UK)" to EconUnit.MPG), u.econ) { onChange(u.copy(econ = it)) }
+            UnitRow("TEMPERATURE", listOf("°C" to TempUnit.C, "°F" to TempUnit.F), u.temp) { onChange(u.copy(temp = it)) }
+            UnitRow("PRESSURE", listOf("kPa · MPa" to PressUnit.KPA, "bar" to PressUnit.BAR, "psi" to PressUnit.PSI), u.press) { onChange(u.copy(press = it)) }
+            Label("Changes what is shown. Calibration screens and recordings stay in km and litres.", size = 12f)
+        }
+    }
+}
+
+@Composable
+private fun NumStepper(label: String, text: String, onStep: (Int) -> kotlin.Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Label(label, Modifier.width(scaledDp(130f)), size = 13f)
+        Button("−") { onStep(-1) }
+        Text(text, color = C.Text, fontSize = scaledSp(18f), fontFamily = Cond, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1, modifier = Modifier.width(scaledDp(96f)))
+        Button("+") { onStep(1) }
+    }
+}
+
+@Composable
+private fun AutoVolumeCard(v: za.lc79.dash.audio.AutoVolumeConfig, onChange: (za.lc79.dash.audio.AutoVolumeConfig) -> kotlin.Unit) {
+    fun speed(kmh: Int) = "${U.cfg.dist(kmh)} ${U.cfg.speedUnit}"
+    Card(Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Label("VOLUME BY SPEED", Modifier.width(scaledDp(190f)), size = 13f)
+                Toggle("AUTO VOLUME", v.on) { onChange(v.copy(on = it)) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(scaledDp(40f))) {
+                NumStepper("START SPEED", speed(v.startKmh)) { onChange(v.copy(startKmh = v.startKmh + 5 * it)) }
+                NumStepper("MIN VOLUME", "${v.minVol}") { onChange(v.copy(minVol = v.minVol + it)) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(scaledDp(40f))) {
+                NumStepper("MAX SPEED", speed(v.maxKmh)) { onChange(v.copy(maxKmh = v.maxKmh + 5 * it)) }
+                NumStepper("MAX VOLUME", "${v.maxVol}") { onChange(v.copy(maxVol = v.maxVol + it)) }
+            }
+            val mid = (v.startKmh + v.maxKmh) / 2
+            Label(
+                "Volume ${v.minVol} at ${speed(v.startKmh)}, ${Math.round(v.volumeAt(mid))} at ${speed(mid)}, ${v.maxVol} from ${speed(v.maxKmh)}. Below the start speed it is left alone. " +
+                    "A change you make while driving is kept on top of this until you slow down again. Volume runs from 0 to 30.",
+                size = 12f,
+            )
+        }
+    }
+}
+
 /** Display, brightness, text size, recording, plus shortcuts to the calibration screens. Tap the logo to open. */
 @Composable
 fun SettingsScreen(
     s: AppSettings, night: Boolean, canWriteSettings: Boolean, a: SettingsActions,
-    onFuelCal: () -> kotlin.Unit, onGearCal: () -> kotlin.Unit, onWifi: () -> kotlin.Unit, onFaults: () -> kotlin.Unit = {},
+    onFuelCal: () -> kotlin.Unit, onGearCal: () -> kotlin.Unit, onWifi: () -> kotlin.Unit, onPhones: () -> kotlin.Unit = {}, onFaults: () -> kotlin.Unit = {},
     crash: za.lc79.dash.util.CrashSummary = za.lc79.dash.util.CrashSummary(), diag: DiagActions = DiagActions(),
     update: za.lc79.dash.update.UpdateUi = za.lc79.dash.update.UpdateUi(), updateActions: UpdateActions = UpdateActions(),
     victron: za.lc79.dash.settings.VictronConfig = za.lc79.dash.settings.VictronConfig(), victronLink: za.lc79.dash.data.LinkState = za.lc79.dash.data.LinkState.OFF,
@@ -110,6 +174,8 @@ fun SettingsScreen(
                         }
                     }
                 }
+                UnitsCard(s.units) { u -> a.onEdit { it.copy(units = u) } }
+                AutoVolumeCard(s.autoVolume) { v -> a.onEdit { it.copy(autoVolume = v.fixed()) } }
                 SpeedCalCard(speedCal, speedCalActions)
                 VictronCard(victron, victronLink, onSaveVictron)
                 UpdateCard(update, updateActions)
@@ -124,6 +190,8 @@ fun SettingsScreen(
                             Button("GEAR CALIBRATION", onGearCal)
                             Spacer(Modifier.width(scaledDp(10f)))
                             Button("WI-FI", onWifi)
+                            Spacer(Modifier.width(scaledDp(10f)))
+                            Button("PHONES (BLUETOOTH)", onPhones)
                             Spacer(Modifier.width(scaledDp(10f)))
                             Button("FAULT CODES", onFaults)
                         }

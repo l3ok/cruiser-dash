@@ -45,17 +45,21 @@ class NavActions(
 )
 
 /**
- * Turn-by-turn strip between the Fuel and 2nd Battery cards. Shows the next manoeuvre, distance and ETA from the running
- * Google Maps navigation; slims down to a single button row when no navigation is running. Tap it for details.
+ * Navigation card at the top of the left column: the next manoeuvre from the running Google Maps navigation, or one-tap
+ * favourites when no route runs, plus the holiday trip's next stop. Tap the text for the destinations screen.
  */
 @Composable
-fun NavStrip(nav: NavInfo, access: Boolean, actions: NavActions, modifier: Modifier, connected: Boolean = true, onOpen: () -> kotlin.Unit) {
-    if (nav.active) {
-        Card(modifier.clickable { onOpen() }, padding = 10f) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+fun NavStrip(
+    nav: NavInfo, access: Boolean, actions: NavActions, modifier: Modifier, connected: Boolean = true,
+    places: za.lc79.dash.nav.PlacesUi = za.lc79.dash.nav.PlacesUi(), pa: PlacesActions = PlacesActions(), onOpen: () -> kotlin.Unit,
+) {
+    val nextStop = places.trip?.places?.getOrNull(places.tripNext)
+    Card(modifier, padding = 10f) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(scaledDp(7f))) {
+            Row(Modifier.fillMaxWidth().weight(1f).clickable { onOpen() }, verticalAlignment = Alignment.CenterVertically) {
+                if (nav.active) {
                     nav.arrow?.let {
-                        Image(it.asImageBitmap(), "next manoeuvre", Modifier.size(scaledDp(52f)), colorFilter = ColorFilter.tint(C.Text))
+                        Image(it.asImageBitmap(), "next manoeuvre", Modifier.size(scaledDp(56f)), colorFilter = ColorFilter.tint(C.Text))
                         Spacer(Modifier.width(scaledDp(12f)))
                     }
                     if (nav.distance.isNotEmpty()) {
@@ -65,27 +69,31 @@ fun NavStrip(nav: NavInfo, access: Boolean, actions: NavActions, modifier: Modif
                     Column(Modifier.weight(1f)) {
                         Text(
                             nav.instruction.ifEmpty { "Navigating" }, color = C.Text, fontSize = scaledSp(20f), fontFamily = Cond,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis,
                         )
-                        val line = listOf(if (nav.eta.isNotEmpty()) "ETA ${nav.eta}" else "", nav.remaining).filter { it.isNotEmpty() }.joinToString("   ·   ")
+                        val line = listOf(places.dest?.place?.name.orEmpty(), if (nav.eta.isNotEmpty()) "ETA ${nav.eta}" else "", nav.remaining).filter { it.isNotEmpty() }.joinToString("  ·  ")
                         if (line.isNotEmpty()) Label(line, size = 13f)
                     }
-                }
-            }
-        }
-    } else {
-        Card(modifier, padding = 10f) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                } else {
                     Column(Modifier.weight(1f)) {
                         Label("NAVIGATION", size = 14f)
-                        Label(if (!access) "needs access" else if (!connected) "reconnecting…" else "no route running", size = 13f, color = if (access && !connected) C.Warn else C.Dim)
+                        Label(
+                            if (!access) "needs notification access to show directions" else if (!connected) "reconnecting…" else if (places.favourites.isEmpty()) "no route running" else "no route running · tap a favourite to go",
+                            size = 13f, color = if (!access || !connected) C.Warn else C.Dim,
+                        )
                     }
-                    if (!access) { Button("ALLOW") { actions.onAllow() }; Spacer(Modifier.width(scaledDp(8f))) }
-                    Button("OPEN MAPS") { actions.onOpenMaps() }
-                    Spacer(Modifier.width(scaledDp(8f)))
-                    Button("DESTINATIONS") { onOpen() }
+                    if (!access) Button("ALLOW") { actions.onAllow() }
                 }
+            }
+            if (!nav.active && places.favourites.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(scaledDp(6f))) {
+                    for (p in places.favourites.take(4)) Chip(p.name, Modifier.weight(1f)) { pa.onGoFavourite(p) }
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(scaledDp(6f))) {
+                if (nextStop != null) Chip("NEXT: ${nextStop.name}", Modifier.weight(1.4f)) { pa.onNextStop() }
+                Chip("MAPS", Modifier.weight(0.8f)) { actions.onOpenMaps() }
+                Chip("DESTINATIONS", Modifier.weight(1.2f)) { onOpen() }
             }
         }
     }

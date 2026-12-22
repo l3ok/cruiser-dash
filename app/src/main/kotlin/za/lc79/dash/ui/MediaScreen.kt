@@ -134,16 +134,29 @@ private fun Thumb(bmp: android.graphics.Bitmap?, url: String, fallback: String, 
 
 private fun srcGlyph(s: MediaSrc) = when (s) { MediaSrc.RADIO -> "FM"; MediaSrc.TUNEIN -> "TI"; MediaSrc.SPOTIFY -> "SP"; MediaSrc.OTHER -> "♪" }
 
-/** Player for the dashboard: picture, what is playing, big skip/pause buttons, and the three sources. Tap the text for the MEDIA screen. */
+/** Up to four one-tap choices for the source being shown: preset stations, favourites or playlists. */
+private fun quickPicks(src: MediaSrc, tw: za.lc79.dash.media.TwUi, tune: TuneInUi, sp: SpotifyUi, stream: StreamUi, a: MediaActions): List<Triple<String, Boolean, () -> kotlin.Unit>> = when (src) {
+    MediaSrc.RADIO -> tw.found.ifEmpty { tw.presets }.take(4).map { st -> Triple(st.name.ifBlank { tw.freqText(st.freq, st.band) }, st.freq == tw.freq) { a.onTwTune(st.freq) } }
+    MediaSrc.TUNEIN -> tune.favourites.take(4).map { st -> Triple(st.name, st.id == stream.station?.id) { a.onPlayStation(st) } }
+    MediaSrc.SPOTIFY -> if (!sp.loggedIn) emptyList() else
+        listOf(Triple("SHUFFLE", sp.shuffleOn, a.onSpShuffle)) +
+            if (sp.playlists.isEmpty()) listOf(Triple("LOAD MY PLAYLISTS", false, a.onSpPlaylists)) else sp.playlists.take(3).map { p -> Triple(p.name, p.uri == sp.playlistUri) { a.onSpPlay(p) } }
+    MediaSrc.OTHER -> emptyList()
+}
+
+/** Player at the top of the dashboard's right column: what is playing, transport, quick picks and the three sources. Tap the text for NOW PLAYING. */
 @Composable
-fun MediaStrip(now: NowPlaying, selected: MediaSrc, a: MediaActions, modifier: Modifier, tw: za.lc79.dash.media.TwUi = za.lc79.dash.media.TwUi(), stream: StreamUi = StreamUi(), onOpenNow: () -> kotlin.Unit = {}, onOpen: () -> kotlin.Unit) {
+fun MediaStrip(
+    now: NowPlaying, selected: MediaSrc, a: MediaActions, modifier: Modifier, tw: za.lc79.dash.media.TwUi = za.lc79.dash.media.TwUi(), stream: StreamUi = StreamUi(),
+    tune: TuneInUi = TuneInUi(), sp: SpotifyUi = SpotifyUi(), onOpenNow: () -> kotlin.Unit = {}, onOpen: () -> kotlin.Unit,
+) {
     var hint by remember { mutableStateOf("") }
     val fmMode = fmActive(selected, tw, now)
     val shown = if (fmMode) MediaSrc.RADIO else if (now.active) now.src else selected
-    Card(modifier, padding = 6f) {
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(scaledDp(5f))) {
+    Card(modifier, padding = 8f) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(scaledDp(6f))) {
             Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                Thumb(if (fmMode) null else now.art, if (fmMode) "" else if (now.src == MediaSrc.TUNEIN) stream.station?.image.orEmpty() else "", srcGlyph(shown), 44f)
+                Thumb(if (fmMode) null else now.art, if (fmMode) "" else if (now.src == MediaSrc.TUNEIN) stream.station?.image.orEmpty() else "", srcGlyph(shown), 52f)
                 Spacer(Modifier.width(scaledDp(10f)))
                 Column(Modifier.weight(1f).clickable { onOpenNow() }) {
                     val line1 = when {
@@ -154,13 +167,13 @@ fun MediaStrip(now: NowPlaying, selected: MediaSrc, a: MediaActions, modifier: M
                         !now.access -> "Allow access to see what is playing"
                         else -> "Nothing playing"
                     }
-                    Text(line1, color = C.Text, fontSize = scaledSp(17f), fontFamily = Cond, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(line1, color = C.Text, fontSize = scaledSp(18f), fontFamily = Cond, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val line2 = when {
                         fmMode -> "device radio"
                         now.active -> listOf(now.artist, now.appName).filter { it.isNotBlank() }.distinct().joinToString(" · ")
                         else -> "pick a source below"
                     }
-                    Label(line2, size = 12f, modifier = Modifier.fillMaxWidth())
+                    Text(line2, color = C.Dim, fontSize = scaledSp(13f), fontFamily = Cond, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (!now.access && !fmMode) { Button("ALLOW") { a.onAllowAccess() }; Spacer(Modifier.width(scaledDp(6f))) }
                 TransportButton(Ic.PREV, 46f) { if (fmMode) a.onTwSeek(false) else a.onPrev() }
@@ -170,23 +183,31 @@ fun MediaStrip(now: NowPlaying, selected: MediaSrc, a: MediaActions, modifier: M
                 Spacer(Modifier.width(scaledDp(6f)))
                 TransportButton(Ic.NEXT, 46f) { if (fmMode) a.onTwSeek(true) else a.onNext() }
             }
+            if (!fmMode && now.durationMs > 0 && now.positionMs >= 0) TrackBar(now)
+            val picks = quickPicks(shown, tw, tune, sp, stream, a)
+            if (picks.isNotEmpty()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(scaledDp(6f))) {
+                for ((text, on, go) in picks) Chip(text, Modifier.weight(1f), on, go)
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(scaledDp(6f)), verticalAlignment = Alignment.CenterVertically) {
-                for (s in listOf(MediaSrc.RADIO, MediaSrc.TUNEIN, MediaSrc.SPOTIFY)) {
-                    val on = shown == s
-                    Text(
-                        srcName(s), color = if (on) C.Text else C.Dim, fontSize = scaledSp(14f), fontFamily = Cond, maxLines = 1,
-                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(50)).border(1.dp, if (on) C.Red else C.Border, RoundedCornerShape(50))
-                            .background(if (on) C.Red.copy(alpha = 0.22f) else Color.Transparent)
-                            .clickable { hint = a.onSwitch(s).orEmpty(); if (hint.isNotEmpty()) onOpen() }.padding(vertical = scaledDp(9f)),
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    )
-                }
-                Text(
-                    "MORE", color = C.Text, fontSize = scaledSp(14f), fontFamily = Cond, maxLines = 1,
-                    modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, C.Border, RoundedCornerShape(50)).clickable { onOpen() }.padding(horizontal = scaledDp(14f), vertical = scaledDp(9f)),
-                )
+                for (s in listOf(MediaSrc.RADIO, MediaSrc.TUNEIN, MediaSrc.SPOTIFY)) Chip(srcName(s), Modifier.weight(1f), shown == s) { hint = a.onSwitch(s).orEmpty(); if (hint.isNotEmpty()) onOpen() }
+                Chip("MORE") { onOpen() }
             }
         }
+    }
+}
+
+/** Thin progress line with elapsed and total time. */
+@Composable
+private fun TrackBar(now: NowPlaying) {
+    var clock by remember { mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
+    LaunchedEffect(now.playing) { while (now.playing) { clock = android.os.SystemClock.elapsedRealtime(); delay(1_000) } }
+    val pos = now.position(clock).coerceAtLeast(0)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Label(mmss(pos), size = 11f)
+        Box(Modifier.weight(1f).padding(horizontal = scaledDp(8f)).height(scaledDp(4f)).clip(RoundedCornerShape(50)).background(C.Track)) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth((pos.toFloat() / now.durationMs).coerceIn(0f, 1f)).background(C.Red))
+        }
+        Label(mmss(now.durationMs), size = 11f)
     }
 }
 

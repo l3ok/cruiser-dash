@@ -80,6 +80,14 @@ class AppGraph(private val app: DashApp) {
         diag = { obd.log.setVictron(it) },
     )
     val wifi = WifiSupervisor(app, WifiConfigStore(kv("wifi")))
+    val phone = za.lc79.dash.phone.PhoneBt(za.lc79.dash.phone.PhoneStore(kv("phone"))) {
+        val c = wifi.store.config.value
+        za.lc79.dash.phone.HotspotView(
+            wanted = c.networks.isNotEmpty() && c.autoConnect,
+            connected = wifi.ui.value.phase == za.lc79.dash.wifi.WifiPhase.CONNECTED, visible = wifi.visibleSsids,
+        )
+    }
+    val volume = za.lc79.dash.audio.RadioVolume(app, { settings.config.value.autoVolume }, { obd.engine.value?.speedKmh }, { phone.ui.value.inCall })
     val nav = za.lc79.dash.nav.NavHolder()
     val updater = za.lc79.dash.update.Updater(app, kv("update"), nav.log, BuildConfig.VERSION_CODE)
     val auth = za.lc79.dash.nav.DriveAuth(app, kv("drive"), nav.log)
@@ -136,7 +144,13 @@ class AppGraph(private val app: DashApp) {
             var last: LinkState? = null
             obd.link.collect { st -> if (st != last) { last = st; za.lc79.dash.util.StartupJournal.note(app, "OBD link: $st") } }
         }
+        wifi.linkedSsid = {
+            val on = phone.ui.value.connected?.mac?.let { za.lc79.dash.phone.macKey(it) }
+            phone.store.config.value.phones.firstOrNull { za.lc79.dash.phone.macKey(it.mac) == on }?.ssid?.takeIf { it.isNotEmpty() }
+        }
         wifi.start(scope)
+        loop("phone bluetooth") { phone.run() }
+        loop("volume") { volume.run() }
         loop("history") { historyAndRecorderLoop() }
         loop("day/night") { dayNightLoop() }
         loop("auto trip") { autoTripLoop() }
@@ -151,6 +165,7 @@ class AppGraph(private val app: DashApp) {
     fun nudge(reason: String) {
         wifi.log.add("wake event: $reason")
         guard.refresh()
+        if (reason == "ignition on" || reason == "woke from sleep") phone.wake(reason)
         obd.kick()
         wifi.connectNow("wake")
         wifi.scanNow(quiet = true)

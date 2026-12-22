@@ -31,6 +31,9 @@ object C {
 /** Global text size step (see AppSettings.textStep): multiplies every font size. */
 object UiScale { var text by mutableStateOf(1.12f) }
 
+/** Display units from the settings (see [za.lc79.dash.settings.Units]). */
+object U { var cfg by mutableStateOf(za.lc79.dash.settings.Units()) }
+
 val Cond = FontFamily(
     Font(R.font.barlow_condensed_medium, FontWeight.Medium),
     Font(R.font.barlow_condensed_bold, FontWeight.Bold),

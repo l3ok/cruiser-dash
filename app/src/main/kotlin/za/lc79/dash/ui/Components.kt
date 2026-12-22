@@ -8,6 +8,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -250,4 +251,15 @@ fun Dot(label: String, color: Color, modifier: Modifier = Modifier) {
         Box(Modifier.height(scaledDp(10f)).aspectRatio(1f).clip(RoundedCornerShape(50)).background(color))
         Label(" $label", size = 14f)
     }
+}
+
+/** Wide, finger-sized quick button that shortens long names. */
+@Composable
+fun Chip(text: String, modifier: Modifier = Modifier, on: Boolean = false, onClick: () -> kotlin.Unit) {
+    androidx.compose.material3.Text(
+        text, color = C.Text, fontSize = scaledSp(14f), fontFamily = Cond, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        modifier = modifier.clip(RoundedCornerShape(50)).border(1.dp, if (on) C.Red else C.Border, RoundedCornerShape(50))
+            .background(if (on) C.Red.copy(alpha = 0.22f) else C.Track.copy(alpha = 0.45f)).clickable { onClick() }.padding(horizontal = scaledDp(10f), vertical = scaledDp(9f)),
+    )
 }

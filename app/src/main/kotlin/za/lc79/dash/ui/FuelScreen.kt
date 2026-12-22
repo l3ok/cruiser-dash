@@ -82,17 +82,17 @@ fun FuelScreen(e: EngineState?, fuel: FuelInfo?, trip: TripStatus, a: FuelAction
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
-                    Stat("NOW", fmt(e?.instL100), "L/100", Modifier.weight(1f))
+                    Stat("NOW", U.cfg.econ(e?.instL100), U.cfg.econUnit, Modifier.weight(1f))
                     Stat("FLOW", fmt(e?.fuelRateLph), "L/h", Modifier.weight(1f))
-                    Stat("AVG SINCE FILL", fmt(fuel?.avgL100), "L/100", Modifier.weight(1.2f))
+                    Stat("AVG SINCE FILL", U.cfg.econ(fuel?.avgL100), U.cfg.econUnit, Modifier.weight(1.2f))
                     Stat("TANK LEFT", fmt(fuel?.litresLeft, 0), "L", Modifier.weight(1f))
-                    Stat("RANGE", fmt(e?.rangeKm, 0), "km", Modifier.weight(1f))
+                    Stat("RANGE", U.cfg.dist(e?.rangeKm), U.cfg.distUnit, Modifier.weight(1f))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
                     val tt = fuel?.thisTrip; val lt = fuel?.lastTrip
-                    Stat("THIS TRIP", fmt(tt?.km), "km  ·  ${fmt(tt?.l100)} L/100", Modifier.weight(1.5f))
-                    Stat("LAST TRIP", fmt(lt?.km), "km  ·  ${fmt(lt?.l100)} L/100", Modifier.weight(1.5f))
-                    Stat("7-DAY AVERAGE", fmt(fuel?.avg7dL100), "L/100", Modifier.weight(1.2f))
+                    Stat("THIS TRIP", U.cfg.dist(tt?.km, 1), "${U.cfg.distUnit}  ·  ${U.cfg.econ(tt?.l100)} ${U.cfg.econUnit}", Modifier.weight(1.5f))
+                    Stat("LAST TRIP", U.cfg.dist(lt?.km, 1), "${U.cfg.distUnit}  ·  ${U.cfg.econ(lt?.l100)} ${U.cfg.econUnit}", Modifier.weight(1.5f))
+                    Stat("7-DAY AVERAGE", U.cfg.econ(fuel?.avg7dL100), U.cfg.econUnit, Modifier.weight(1.2f))
                     Stat("TRIPS SAVED", (fuel?.tripCount ?: 0).toString(), "", Modifier.weight(0.9f))
                 }
                 Card(Modifier.weight(1f).fillMaxWidth()) {
