@@ -30,12 +30,12 @@ data class TwUi(
  * android.tw.john.TWUtil (found by reading that app's code). Everything is by reflection, so on a radio without that class
  * the tuner simply reports "not available" and the rest of the app is untouched.
  *
- * Messages from the tuner (what / arg1 / arg2 / obj): 1025 = status (arg1 0 flags, 1 band, 2 frequency + RDS name,
- * 3 signal, 4 current preset), 1026 = one stored preset (arg1 low byte slot, arg2 frequency, obj name).
- * Commands (write): 1025,1,x seek prev/next; 1025,2,x step; 1025,5,band; 1025,0,0 auto-store search; 1026,255,freq tune;
+ * Messages from the tuner (what / arg1 / arg2 / obj): 1025 = status (arg1 0 flags (64 = sweeping), 1 band, 2 frequency,
+ * 3 signal, 4 current preset), 1028 = RDS (obj = station name, sometimes garbled), 1026 = one stored preset (arg1 low byte slot, arg2 frequency, obj name).
+ * Commands (write): 1025,1,x seek and 1025,2,x step (x: 0 = up, 1 = down); 1025,5,band; 1025,0,0 auto-store search; 1026,255,freq tune;
  * 1026,slot,band recall a preset; 40448,1 + 40465,192,1 take the tuner/audio, 40465,192,128 give it back.
  */
-class TwRadio(private val scope: CoroutineScope, private val kv: KeyValues) {
+class TwRadio(private val scope: CoroutineScope, private val kv: KeyValues, private val fake: ((Int, Int, Int) -> Unit)? = null) {
     private val main = Handler(Looper.getMainLooper(), Handler.Callback { handle(it.what, it.arg1, it.arg2, it.obj); true })
     private val _ui = MutableStateFlow(TwUi(found = load()))
     val ui: StateFlow<TwUi> = _ui.asStateFlow()
@@ -43,7 +43,7 @@ class TwRadio(private val scope: CoroutineScope, private val kv: KeyValues) {
     private var w1: java.lang.reflect.Method? = null
     private var w2: java.lang.reflect.Method? = null
     private var w3: java.lang.reflect.Method? = null
-    private var flags = 0
+    @Volatile private var flags = 0
     private val presets = arrayOfNulls<TwStation>(18)
     private var scanJob: Job? = null
     private var audioOn = false
@@ -97,18 +97,18 @@ class TwRadio(private val scope: CoroutineScope, private val kv: KeyValues) {
     }
 
     private fun w2(a: Int, b: Int) { try { w2?.invoke(util, a, b) } catch (_: Throwable) {} }
-    private fun w3(a: Int, b: Int, c: Int) { try { w3?.invoke(util, a, b, c) } catch (_: Throwable) {} }
+    private fun w3(a: Int, b: Int, c: Int) { if (fake != null) { fake.invoke(a, b, c); return }; try { w3?.invoke(util, a, b, c) } catch (_: Throwable) {} }
 
     /** Takes over the tuner and its audio, the way the factory app does when it comes to the front. */
     private fun audio(): Boolean {
-        if (util == null && open() != null) return false
+        if (fake == null && util == null && open() != null) return false
         if (!audioOn) { w2(40448, 1); w3(40465, 192, 1); audioOn = true; _ui.value = _ui.value.copy(audioOn = true) }
         return true
     }
 
     // ------------------------------------------------------------------------------------ commands
-    fun seek(next: Boolean) { if (!audio()) return; w3(1025, 1, if (next) 1 else 0) }
-    fun step(up: Boolean) { if (!audio()) return; w3(1025, 2, if (up) 1 else 0) }
+    fun seek(next: Boolean) { if (!audio()) return; w3(1025, 1, if (next) 0 else 1) }
+    fun step(up: Boolean) { if (!audio()) return; w3(1025, 2, if (up) 0 else 1) }
     fun setBand(b: Int) { if (!audio()) return; w3(1025, 5, b.coerceIn(0, 2)) }
     fun tune(freq: Int) { if (!audio()) return; w3(1026, 255, freq) }
     fun preset(slot: Int) { if (!audio()) return; w3(1026, slot, _ui.value.band) }
@@ -117,45 +117,42 @@ class TwRadio(private val scope: CoroutineScope, private val kv: KeyValues) {
     /** Back to the last station (used by the RADIO source button). */
     fun resume() { if (!audio()) return; val f = _ui.value.freq.takeIf { it > 0 } ?: kv.get("twlast")?.toIntOrNull() ?: 0; if (f > 0) tune(f) }
 
+    @Synchronized private fun edit(f: (TwUi) -> TwUi) { _ui.value = f(_ui.value) }
+
     /**
-     * Finds stations by seeking from the bottom of the band: each stop waits for the RDS station name, then the next seek
-     * runs until the frequency wraps round. The result (frequency + name) is kept for next time.
+     * Finds stations by seeking through the band until the tuner comes round to where it started. Each stop waits for the
+     * RDS name. The result (frequency + name, lowest first) is kept for next time.
      */
     fun scan() {
         if (scanJob?.isActive == true || !audio()) return
         scanJob = scope.launch {
-            val band = _ui.value.band
-            val found = ArrayList<TwStation>()
-            _ui.value = _ui.value.copy(scanning = true, scanNote = "Scanning…", found = emptyList())
-            tune(if (band == 2) 522 else 8750); delay(2000)
+            edit { it.copy(scanning = true, scanNote = "Scanning…", found = emptyList()) }
+            tune(if (_ui.value.band == 2) 522 else 8750); delay(2000)
+            val stops = ArrayList<Int>()
             var stalls = 0
             var step = 0
             while (step++ < 120 && stalls < 2) {
                 val start = _ui.value.freq
-                note("scan: seek from ${_ui.value.freq}"); seek(true)
-                // 1. the tuner sweeps: wait until the frequency starts moving
+                note("scan: seek from $start"); seek(true)
                 var t = 0
-                while (t < 8000 && _ui.value.freq == start) { delay(200); t += 200 }
+                while (t < 8000 && _ui.value.freq == start) { delay(100); t += 100 }
                 if (_ui.value.freq == start) { stalls++; continue }
-                // 2. ...and until it has stayed on one frequency for 1.5 s (a seek reports every step on the way)
+                // A seek reports every step on the way: wait until it has stopped.
                 var last = _ui.value.freq; var stable = 0; t = 0
-                while (t < 25000 && stable < 1500) { delay(250); t += 250; val f = _ui.value.freq; if (f == last) stable += 250 else { last = f; stable = 0 } }
-                // 3. RDS names arrive a few seconds after tuning
-                var n = 0
-                while (n < 5000 && _ui.value.ps.isBlank()) { delay(250); n += 250 }
+                while (t < 45000 && (stable < 500 || flags and 64 != 0 && stable < 1500)) { delay(100); t += 100; val f = _ui.value.freq; if (f == last) stable += 100 else { last = f; stable = 0 } }
+                if (roundTrip(stops, last)) { note("scan: back at $last, done"); break }
+                stops += last
+                t = 0
+                while (t < 4000 && _ui.value.ps.isBlank()) { delay(100); t += 100 }
                 delay(600)
-                val u = _ui.value
-                if (found.isNotEmpty() && u.freq <= found.last().freq) break            // wrapped round to the bottom
-                if (found.any { it.freq == u.freq }) break
-                note("scan: stored ${u.freq} \"${u.ps}\"")
-                found += TwStation(u.freq, u.ps.trim(), u.band)
-                _ui.value = u.copy(found = found.toList(), scanNote = "Scanning… ${found.size} found (${u.freqText()})")
+                edit { u -> u.copy(found = (u.found + TwStation(last, if (u.freq == last) u.ps else "", u.band)).sortedBy { it.freq }, scanNote = "Scanning… ${stops.size} found (${u.freqText(last)})") }
+                note("scan: stored $last \"${_ui.value.ps}\"")
             }
             save(_ui.value.found)
-            _ui.value = _ui.value.copy(scanning = false, scanNote = "Scan done: ${_ui.value.found.size} stations" + if (stalls >= 2) " (tuner stopped moving)" else "")
+            edit { it.copy(scanning = false, scanNote = "Scan done: ${it.found.size} stations" + if (stalls >= 2) " (tuner stopped moving)" else "") }
         }
     }
-    fun stopScan() { scanJob?.cancel(); _ui.value = _ui.value.copy(scanning = false, scanNote = "Scan stopped") }
+    fun stopScan() { scanJob?.cancel(); save(_ui.value.found); edit { it.copy(scanning = false, scanNote = "Scan stopped") } }
 
     // ------------------------------------------------------------------------------------ incoming
     private val trace = java.util.ArrayDeque<String>()
@@ -163,6 +160,18 @@ class TwRadio(private val scope: CoroutineScope, private val kv: KeyValues) {
     /** Last 300 messages and scan decisions, for the probe report (so a misbehaving scan can be diagnosed). */
     fun traceText(): String = synchronized(trace) { trace.joinToString("\n") }
 
+    private val heard = HashMap<String, Int>()
+
+    /** Weak reception garbles single letters ("XeartBT"), so the name heard most often on this frequency wins. */
+    private fun named(u: TwUi, name: String): TwUi {
+        if (name.isBlank() || u.freq <= 0) return u
+        heard[name] = (heard[name] ?: 0) + 1
+        val best = if (heard.getValue(name) > (heard[u.ps] ?: 0)) name else u.ps
+        if (u.found.none { it.freq == u.freq && it.name != best }) return u.copy(ps = best)
+        return u.copy(ps = best, found = u.found.map { if (it.freq == u.freq) it.copy(name = best) else it }.also { if (!u.scanning) save(it) })
+    }
+
+    @Synchronized
     internal fun handle(what: Int, a1: Int, a2: Int, obj: Any?) {
         note("rx what=$what a1=$a1 a2=$a2 obj=${(obj as? String)?.let { "\"$it\"" } ?: obj}")
         var u = _ui.value.copy(msgs = _ui.value.msgs + 1)
@@ -172,22 +181,13 @@ class TwRadio(private val scope: CoroutineScope, private val kv: KeyValues) {
                 1 -> u.copy(band = a2)
                 2 -> {
                     if (a2 > 0) kv.put("twlast", a2.toString())
-                    val name = (obj as? String)?.trim().orEmpty()
-                    val isFillIn = u.scanning && a2 != u.freq && name.isNotBlank() && u.found.any { it.freq == a2 && it.name != name }
-                    if (isFillIn) {
-                        // a late RDS name for a frequency the scan has already moved past: fix the found list only —
-                        // overwriting freq/ps here would look like the tuner jumped back, and stop the scan early
-                        val f = u.found.map { if (it.freq == a2) it.copy(name = name) else it }
-                        save(f)
-                        u.copy(found = f)
-                    } else {
-                        val f = if (name.isNotBlank() && u.found.any { it.freq == a2 && it.name != name }) u.found.map { if (it.freq == a2) it.copy(name = name) else it }.also { save(it) } else u.found
-                        u.copy(freq = a2, ps = name, found = f)
-                    }
+                    if (a2 != u.freq) { heard.clear(); u = u.copy(freq = a2, ps = "") }
+                    named(u, (obj as? String)?.trim().orEmpty())
                 }
                 3 -> u.copy(signal = a2)
                 else -> u
             }
+            1028 -> u = named(u, (obj as? String)?.trim().orEmpty())
             1026 -> {
                 val slot = a1 and 255
                 if (slot < presets.size) {
@@ -199,3 +199,7 @@ class TwRadio(private val scope: CoroutineScope, private val kv: KeyValues) {
         _ui.value = u
     }
 }
+
+/** True when a seek stopped where the scan has been: at a known station, or having turned back past the end of the band. */
+internal fun roundTrip(stops: List<Int>, freq: Int): Boolean =
+    freq in stops || stops.size >= 2 && (stops[1] > stops[0]) != (freq > stops.last())

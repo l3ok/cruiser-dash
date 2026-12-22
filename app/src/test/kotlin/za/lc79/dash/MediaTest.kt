@@ -157,4 +157,41 @@ class MediaTest {
         val r = SpotifyApi.parsePlaylistTracks(j)
         assertEquals(1, r.size); assertEquals("A, B", r[0].sub); assertEquals("https://i/1", r[0].image); assertEquals("track", r[0].kind)
     }
+
+    /** Behaves like the radio in the 22 December probe: reports every step, wraps at the ends, names in message 1028. */
+    private fun scanWith(stations: Map<Int, String>, upIsZero: Boolean = true): List<za.lc79.dash.media.TwStation> {
+        lateinit var tw: za.lc79.dash.media.TwRadio
+        var freq = 8750
+        val kv = object : za.lc79.dash.wifi.KeyValues { override fun get(key: String): String? = null; override fun put(key: String, value: String) {} }
+        val scope = kotlinx.coroutines.test.TestScope()
+        tw = za.lc79.dash.media.TwRadio(scope, kv) { a, b, c ->
+            if (a == 1026) { freq = c; tw.handle(1025, 2, freq, null) }
+            if (a == 1025 && b == 1) {
+                val dir = if ((c == 0) == upIsZero) 5 else -5
+                tw.handle(1025, 0, 64, null)
+                do { freq += dir; if (freq > 10800) freq = 8750; if (freq < 8750) freq = 10800; tw.handle(1025, 2, freq, null) } while (freq !in stations)
+                tw.handle(1025, 0, 0, null)
+                tw.handle(1028, 0, 0, null); for (n in stations.getValue(freq).split("/")) tw.handle(1028, 0, 20, n)
+            }
+        }
+        tw.scan(); scope.testScheduler.advanceUntilIdle()
+        assertFalse(tw.ui.value.scanning)
+        return tw.ui.value.found
+    }
+    private val dial = mapOf(8780 to "", 9090 to "Kfm", 10390 to "HeartBT/XeartBT/HeartBT", 10530 to "SAfm", 10660 to "RSG")
+
+    @Test fun scanGoesRoundTheWholeBand() {
+        val r = scanWith(dial)
+        assertEquals(dial.keys.toList(), r.map { it.freq }); assertEquals(listOf("", "Kfm", "HeartBT", "SAfm", "RSG"), r.map { it.name })
+        assertEquals("also when the tuner sweeps downwards", dial.keys.toList(), scanWith(dial, upIsZero = false).map { it.freq })
+        assertEquals(listOf(9090), scanWith(mapOf(9090 to "Kfm")).map { it.freq })
+    }
+
+    @Test fun nextGoesUpTheDial() {
+        val sent = ArrayList<Triple<Int, Int, Int>>()
+        val kv = object : za.lc79.dash.wifi.KeyValues { override fun get(key: String): String? = null; override fun put(key: String, value: String) {} }
+        val tw = za.lc79.dash.media.TwRadio(kotlinx.coroutines.test.TestScope(), kv) { a, b, c -> sent += Triple(a, b, c) }
+        tw.seek(true); tw.seek(false); tw.step(true); tw.step(false)
+        assertEquals(listOf(Triple(1025, 1, 0), Triple(1025, 1, 1), Triple(1025, 2, 0), Triple(1025, 2, 1)), sent.filter { it.first == 1025 })
+    }
 }
