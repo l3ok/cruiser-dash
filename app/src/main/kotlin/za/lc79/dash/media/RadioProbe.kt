@@ -73,23 +73,6 @@ object RadioProbe {
         return sb.toString()
     }
 
-    /** Files worth reverse engineering to learn how the tuner is driven: the tuner app's APK(s) and TW framework jars. */
-    fun exportableFiles(c: Context): List<java.io.File> {
-        val out = ArrayList<java.io.File>()
-        val pkg = findTuner(c)
-        if (pkg != null) {
-            try {
-                val ai = c.packageManager.getApplicationInfo(pkg, 0)
-                out += java.io.File(ai.sourceDir)
-                ai.splitSourceDirs?.forEach { out += java.io.File(it) }
-            } catch (_: Exception) {}
-        }
-        try {
-            java.io.File("/system/framework").listFiles()?.filter { f -> f.isFile && f.name.lowercase().let { n -> n.startsWith("tw") || "twutil" in n || n.contains("john") } }?.let { out += it }
-        } catch (_: Throwable) {}
-        return out.filter { it.canRead() && it.length() in 1..80_000_000L }
-    }
-
     /** Names of every installed com.tw.* / android.tw.* package (the TW head-unit stack). */
     fun twPackages(c: Context): List<String> = installed(c).map { it.packageName }.filter { it.startsWith("com.tw.") || it.startsWith("android.tw") || it.startsWith("com.flyview") }.sorted()
 
@@ -158,24 +141,44 @@ object RadioProbe {
         return sb.toString()
     }
 
-    /** APKs of the launcher / TW system packages that handle HOME or boot broadcasts (the firmware logic that decides what starts at power-up). */
-    fun bootApks(c: Context): List<java.io.File> {
+    /** Words that mark a package as probably worth looking at; these are listed first. Nothing is left out. */
+    private val LIKELY = listOf("com.tw", "android.tw", "setting", "factory", "engineer", "adb", "usb", "debug", "unisound", "sprd", "radio", "tuner", "launcher", "dofun")
+    private val SYSTEM_DIRS = listOf("/system/framework", "/system/bin", "/system/etc/init", "/vendor/bin", "/vendor/etc/init", "/system/etc", "/vendor/etc")
+
+    /**
+     * Everything that can be exported: every installed package's APK(s) and every readable file in the folders where the
+     * firmware's own logic lives. Nothing is filtered or size-capped; the user picks what to send.
+     */
+    fun exportCandidates(c: Context): List<ExportItem> {
         val pm = c.packageManager
-        val pk = LinkedHashSet<String>()
-        try { pm.queryIntentActivities(android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME), 0).forEach { pk += it.activityInfo.packageName } } catch (_: Throwable) {}
-        for (a in listOf("android.intent.action.BOOT_COMPLETED", "com.unisound.intent.action.ACC_ON")) try { pm.queryBroadcastReceivers(android.content.Intent(a), 0).forEach { pk += it.activityInfo.packageName } } catch (_: Throwable) {}
-        pk += installed(c).map { it.packageName }.filter { it.startsWith("com.tw") && !it.startsWith("com.tw.radio") }
-        // whatever implements the factory-settings password screen and the USB-debugging lock
-        pk += installed(c).map { it.packageName }.filter { n -> listOf("setting", "factory", "engineer", "adb", "usb", "debug", "unisound", "sprd").any { n.contains(it, true) } }
-        val out = ArrayList<java.io.File>()
-        var total = 0L
-        for (p in pk) {
-            if (p == c.packageName) continue
-            val ai = try { pm.getApplicationInfo(p, 0) } catch (_: Exception) { continue }
-            if ((ai.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) == 0) continue
-            val f = java.io.File(ai.sourceDir)
-            if (f.canRead() && f.length() in 1..45_000_000L && total + f.length() < 160_000_000L) { out += f; total += f.length() }
+        val out = ArrayList<ExportItem>()
+        for (i in installed(c)) {
+            val ai = i.applicationInfo ?: continue
+            val files = (listOf(ai.sourceDir) + ai.splitSourceDirs.orEmpty()).filterNotNull().map { java.io.File(it) }.filter { it.canRead() }
+            if (files.isEmpty()) continue
+            val label = pm.getApplicationLabel(ai).toString().ifBlank { i.packageName }
+            out += ExportItem(i.packageName, label, "${i.packageName}  v${i.versionName ?: "?"}", files, files.sumOf { it.length() },
+                LIKELY.any { i.packageName.contains(it, true) } && i.packageName != c.packageName, ExportGroup.APP)
         }
-        return out
+        for (dir in SYSTEM_DIRS) {
+            val files = try { java.io.File(dir).listFiles() } catch (_: Throwable) { null } ?: continue
+            for (f in files) {
+                if (!f.isFile || !f.canRead() || f.length() == 0L) continue
+                val n = f.name.lowercase()
+                out += ExportItem(f.path, f.name, dir, listOf(f), f.length(),
+                    n.startsWith("tw") || "twutil" in n || "john" in n || "goc" in n || "sleep" in n || "adb" in n || "usb" in n, ExportGroup.FILE)
+            }
+        }
+        return sortForExport(out)
     }
 }
+
+enum class ExportGroup { APP, FILE }
+
+data class ExportItem(val id: String, val label: String, val sub: String, val files: List<java.io.File>, val size: Long, val likely: Boolean, val group: ExportGroup)
+
+internal fun sortForExport(l: List<ExportItem>): List<ExportItem> =
+    l.sortedWith(compareByDescending<ExportItem> { it.likely }.thenBy { it.group }.thenBy { it.label.lowercase() })
+
+/** The name a file gets in Drive; the folder is part of it because many APKs are all called base.apk. */
+fun exportName(f: java.io.File): String = "sys-${f.parentFile?.name.orEmpty()}-${f.name}"

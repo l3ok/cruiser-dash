@@ -26,13 +26,17 @@ class AutoVolumeTest {
         assertEquals("fades one step at a time", 1, car.biggest)
     }
 
-    @Test fun belowTheStartSpeedTheVolumeIsTheDrivers() {
-        val car = Car(25)
-        assertEquals(25, car.drive(40)); assertEquals(0, car.sets)
-        assertEquals(15, car.drive(90))
-        assertEquals("back to the minimum when slowing down", 10, car.drive(30))
+    @Test fun belowTheStartSpeedTheVolumeIsTheDriversAndItScalesUpFromThere() {
+        val car = Car(16)
+        assertEquals(16, car.drive(40)); assertEquals(0, car.sets)
+        assertEquals("scales up from the driver's own volume, not down to a fixed number (16 x1.5)", 24, car.drive(90))
+        assertEquals("back to the driver's own volume when slowing down", 16, car.drive(30))
         car.volume = 22
         assertEquals("then left alone", 22, car.drive(30))
+    }
+
+    @Test fun aHigherStartingVolumeScalesUpByTheSameRatio() {
+        assertEquals("25 x1.5, capped at 30", 30, Car(25).drive(90))
     }
 
     @Test fun aChangeByHandIsKeptUntilSlowingDown() {
@@ -66,7 +70,7 @@ class AutoVolumeTest {
 
     @Test fun settingsCannotCross() {
         assertEquals(AutoVolumeConfig(true, 100, 105, 25, 25), cfg.copy(startKmh = 100, maxKmh = 80, minVol = 25).fixed())
-        assertEquals(20f, AutoVolumeConfig(true, 100, 105, 20, 20).volumeAt(103), 0f)
+        assertEquals("equal low/high is a flat x1 ratio", 1f, AutoVolumeConfig(true, 100, 105, 20, 20).ratioAt(103), 0f)
         assertEquals(30, cfg.copy(maxVol = 99).fixed().maxVol)
     }
 

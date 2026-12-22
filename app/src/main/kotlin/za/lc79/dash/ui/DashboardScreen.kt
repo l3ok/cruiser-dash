@@ -113,12 +113,14 @@ fun DashboardScreen(
     phoneCfg: za.lc79.dash.phone.PhoneConfig = za.lc79.dash.phone.PhoneConfig(),
     phoneLog: EventLog? = null,
     phoneActions: PhoneActions = PhoneActions(),
+    exportUi: za.lc79.dash.media.ExportUi = za.lc79.dash.media.ExportUi(),
+    exportActions: ExportActions = ExportActions(),
     volume: za.lc79.dash.audio.VolumeUi = za.lc79.dash.audio.VolumeUi(),
     onVolume: (Boolean) -> kotlin.Unit = {},
     onVolumeShown: () -> kotlin.Unit = {},
     volumeOpen: Boolean = false,
 ) {
-    var screen by remember { mutableStateOf(startScreen) }          // 10 media, 0 dashboard, 1 OBD log, 2 fuel, 3 Wi-Fi, 4 settings, 5 gear calibration, 6 trips, 7 navigation (favourites + holiday), 8 navigation log, 9 fault codes, 11 phones
+    var screen by remember { mutableStateOf(startScreen) }          // 10 media, 0 dashboard, 1 OBD log, 2 fuel, 3 Wi-Fi, 4 settings, 5 gear calibration, 6 trips, 7 navigation (favourites + holiday), 8 navigation log, 9 fault codes, 11 phones, 12 export
     var mediaForceNow by remember { mutableStateOf(false) }
     if (screen == 10) {
         MediaScreen(mediaNow, mediaSelected, tuneUi, streamUi, spotifyUi, radioUi, mediaActions, twUi, forceNow = mediaForceNow) { screen = 0 }
@@ -134,7 +136,7 @@ fun DashboardScreen(
         return
     }
     if (screen == 4) {
-        SettingsScreen(settings, night, canWriteSettings, settingsActions, onFuelCal = { screen = 2 }, onGearCal = { screen = 5 }, onWifi = { screen = 3 }, onPhones = { screen = 11 }, onFaults = { screen = 9 }, crash = crash, diag = diag, update = update, updateActions = updateActions, victron = victron, victronLink = state.batteryLink, onSaveVictron = onSaveVictron, places = places, auth = auth, drive = driveActions, speedCal = speedCal, speedCalActions = speedCalActions, debug = DebugActions(onObdLog = { if (log != null) screen = 1 }, onNavLog = { screen = 8 }, onRadioProbe = mediaActions.onProbe, onExportSystem = mediaActions.onExportTuner, onReportOnly = mediaActions.onReportOnly, onOpenDevOptions = onOpenDevOptions, radioMessage = radioUi.message)) { screen = 0 }
+        SettingsScreen(settings, night, canWriteSettings, settingsActions, onFuelCal = { screen = 2 }, onGearCal = { screen = 5 }, onWifi = { screen = 3 }, onPhones = { screen = 11 }, onFaults = { screen = 9 }, crash = crash, diag = diag, update = update, updateActions = updateActions, victron = victron, victronLink = state.batteryLink, onSaveVictron = onSaveVictron, places = places, auth = auth, drive = driveActions, speedCal = speedCal, speedCalActions = speedCalActions, debug = DebugActions(onObdLog = { if (log != null) screen = 1 }, onNavLog = { screen = 8 }, onRadioProbe = mediaActions.onProbe, onExportSystem = { screen = 12 }, onReportOnly = mediaActions.onReportOnly, onOpenDevOptions = onOpenDevOptions, radioMessage = radioUi.message)) { screen = 0 }
         return
     }
     if (screen == 7) {
@@ -155,6 +157,10 @@ fun DashboardScreen(
     }
     if (screen == 5) {
         GearScreen(state.engine, gearRatios, gearCapture, gearActions) { screen = 0 }
+        return
+    }
+    if (screen == 12) {
+        ExportScreen(exportUi, exportActions) { screen = 4 }
         return
     }
     if (screen == 11 && phoneLog != null) {

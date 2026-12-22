@@ -88,6 +88,7 @@ class MainActivity : ComponentActivity() {
             val streamUi = vm.media.stream.ui.collectAsStateWithLifecycle().value
             val spUi = vm.media.sp.collectAsStateWithLifecycle().value
             val radioUi = vm.media.radio.collectAsStateWithLifecycle().value
+            val exportUi = vm.media.export.collectAsStateWithLifecycle().value
             val mc = vm.media
             val twUi = mc.tw.ui.collectAsStateWithLifecycle().value
             val mediaActions = za.lc79.dash.ui.MediaActions(
@@ -101,7 +102,7 @@ class MainActivity : ComponentActivity() {
                 onSwitch = mc::switchTo, onAllowAccess = ::openNavAccessSettings,
                 onOpenRadio = { mc.openRadioApp() }, onProbe = mc::probe,
                 onTwShown = mc::radioShown, onTwSeek = mc.tw::seek, onTwStep = mc.tw::step, onTwBand = mc.tw::setBand, onTwTune = mc.tw::tune,
-                onTwPreset = mc.tw::preset, onTwScan = mc.tw::scan, onTwStopScan = mc.tw::stopScan, onTwAuto = mc.tw::autoStore, onTwOff = mc.tw::off, onTwResume = mc.tw::resume, onOpenUrl = ::openInBrowser, onExportTuner = mc::exportTunerFiles, onReportOnly = mc::exportReportOnly,
+                onTwPreset = mc.tw::preset, onTwScan = mc.tw::scan, onTwStopScan = mc.tw::stopScan, onTwAuto = mc.tw::autoStore, onTwOff = mc.tw::off, onTwResume = mc.tw::resume, onOpenUrl = ::openInBrowser, onReportOnly = mc::exportReportOnly,
                 onTuneSearch = mc::tuneSearch, onPlayStation = mc::playStation, onToggleFav = mc::toggleFavourite, onStopStream = mc.stream::stop, onTuneClear = mc::tuneClearResults,
                 onSpClient = mc::spSetClient, onSpLoginUrl = mc::spLoginUrl, onSpRedirect = mc::spOnRedirect,
                 onSpLogout = mc::spLogout, onSpSearch = mc::spSearch, onSpPlaylists = mc::spPlaylists,
@@ -155,6 +156,7 @@ class MainActivity : ComponentActivity() {
                 onOpenDevOptions = ::openDeveloperOptions,
                 volume = volumeUi, onVolume = vm.volume::step, onVolumeShown = vm.volume::refresh,
                 phone = phoneUi, phoneCfg = phoneCfg, phoneLog = vm.phone.log,
+                exportUi = exportUi, exportActions = za.lc79.dash.ui.ExportActions(onLoad = mc::loadExportList, onExport = mc::exportSelected, onStop = mc::stopExport),
                 phoneActions = za.lc79.dash.ui.PhoneActions(onSave = vm.phone.store::update, onConnect = vm.phone::connectNow, onDisconnect = vm.phone::disconnectNow, onRefresh = vm.phone::refresh, onExport = vm::exportPhones),
                 speedCalActions = za.lc79.dash.ui.SpeedCalActions(onMode = vm::setSpeedCalMode, onNudge = vm::nudgeSpeedCal, onFreeze = vm::freezeSpeedCal, onReset = vm::resetSpeedCal),
                 update = updateUi, updateActions = UpdateActions(onCheck = vm::checkUpdate, onDownload = vm::downloadUpdate, onInstall = ::installUpdate), victron = victron, onSaveVictron = vm::saveVictron,

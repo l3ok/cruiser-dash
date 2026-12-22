@@ -99,16 +99,18 @@ private fun AutoVolumeCard(v: za.lc79.dash.audio.AutoVolumeConfig, onChange: (za
             }
             Row(horizontalArrangement = Arrangement.spacedBy(scaledDp(40f))) {
                 NumStepper("START SPEED", speed(v.startKmh)) { onChange(v.copy(startKmh = v.startKmh + 5 * it)) }
-                NumStepper("MIN VOLUME", "${v.minVol}") { onChange(v.copy(minVol = v.minVol + it)) }
+                NumStepper("REFERENCE LOW", "${v.minVol}") { onChange(v.copy(minVol = v.minVol + it)) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(scaledDp(40f))) {
                 NumStepper("MAX SPEED", speed(v.maxKmh)) { onChange(v.copy(maxKmh = v.maxKmh + 5 * it)) }
-                NumStepper("MAX VOLUME", "${v.maxVol}") { onChange(v.copy(maxVol = v.maxVol + it)) }
+                NumStepper("REFERENCE HIGH", "${v.maxVol}") { onChange(v.copy(maxVol = v.maxVol + it)) }
             }
-            val mid = (v.startKmh + v.maxKmh) / 2
+            val ratio = v.maxVol.toFloat() / v.minVol
+            val example = Math.round(v.minVol * ratio)
             Label(
-                "Volume ${v.minVol} at ${speed(v.startKmh)}, ${Math.round(v.volumeAt(mid))} at ${speed(mid)}, ${v.maxVol} from ${speed(v.maxKmh)}. Below the start speed it is left alone. " +
-                    "A change you make while driving is kept on top of this until you slow down again. Volume runs from 0 to 30.",
+                "Not volumes to jump to: a ratio, ${v.minVol} -> ${v.maxVol} (x${"%.1f".format(ratio)}). Below ${speed(v.startKmh)} your volume is left alone. From there it scales up " +
+                    "by that ratio, e.g. volume ${v.minVol} becomes $example by ${speed(v.maxKmh)}, then stays. Slowing back down returns you to your own volume. " +
+                    "A change you make while it is scaled is kept on top until you slow down again.",
                 size = 12f,
             )
         }

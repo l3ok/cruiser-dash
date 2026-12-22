@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,6 +18,8 @@ data class SpotifyUi(
     val results: List<SpItem> = emptyList(), val playlists: List<SpItem> = emptyList(), val devices: List<SpDevice> = emptyList(), val savedDevice: String = "",
     val shuffleOn: Boolean = false, val playlistUri: String = "", val playlistName: String = "", val playlistTracks: List<SpItem> = emptyList(),
 )
+/** The pick list behind Settings > Debug > EXPORT SYSTEM FILES. [items] is empty until loaded. */
+data class ExportUi(val items: List<ExportItem> = emptyList(), val loading: Boolean = false, val running: Boolean = false, val message: String = "")
 data class RadioUi(val tunerPkg: String? = null, val report: String = "", val message: String = "")
 
 /** Everything behind the main-page strip and the MEDIA screen: what is playing, TuneIn, Spotify and the device radio. */
@@ -41,6 +44,10 @@ class MediaCenter(private val app: Context, private val scope: CoroutineScope, p
     val sp: StateFlow<SpotifyUi> = _sp.asStateFlow()
     private val _radio = MutableStateFlow(RadioUi())
     val radio: StateFlow<RadioUi> = _radio.asStateFlow()
+
+    private val _export = MutableStateFlow(ExportUi())
+    val export: StateFlow<ExportUi> = _export.asStateFlow()
+    private var exportJob: kotlinx.coroutines.Job? = null
 
     /** The source the user last chose, shown when nothing is playing. */
     private val _selected = MutableStateFlow(runCatching { MediaSrc.valueOf(kv.get("source").orEmpty()) }.getOrDefault(MediaSrc.TUNEIN))
@@ -111,28 +118,54 @@ class MediaCenter(private val app: Context, private val scope: CoroutineScope, p
         }
     }
 
-    /** Copies the tuner app's APK and the TW framework jars to Drive (in 4 MB parts: Drive's simple upload is limited). */
-    fun exportTunerFiles() {
-        _radio.value = _radio.value.copy(message = "Collecting tuner files…")
-        scope.launch {
-            runCatching { uploadReport(RadioProbe.bootReport(app)) }
-            val files = RadioProbe.exportableFiles(app) + RadioProbe.bootApks(app)
-            if (files.isEmpty()) { _radio.value = _radio.value.copy(message = "No readable tuner files found."); return@launch }
-            var parts = 0; var failed = 0
-            for (f in files) {
-                val bytes = try { f.readBytes() } catch (e: Exception) { failed++; continue }
-                val chunk = 4 * 1024 * 1024
-                val n = (bytes.size + chunk - 1) / chunk
-                for (i in 0 until n) {
-                    val name = "sys-${f.parentFile?.name.orEmpty()}-${f.name}" + if (n > 1) ".part%02d".format(i + 1) else ""
-                    val r = uploadFile(name, bytes.copyOfRange(i * chunk, minOf(bytes.size, (i + 1) * chunk)))
-                    if (r == null || !r.startsWith("Uploaded")) failed++ else parts++
-                    _radio.value = _radio.value.copy(message = "Uploaded $parts file parts…")
-                }
-            }
-            _radio.value = _radio.value.copy(message = "Done: ${files.size} files, $parts parts uploaded" + if (failed > 0) ", $failed failed (sign in to Drive in Settings?)" else ".")
+    fun loadExportList() {
+        if (_export.value.running || _export.value.loading) return
+        _export.value = ExportUi(loading = true)
+        scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            _export.value = try { ExportUi(RadioProbe.exportCandidates(app)) }
+            catch (e: Exception) { ExportUi(message = "Could not list the files: ${e.message}") }
         }
     }
+
+    /** Uploads the chosen items (in 4 MB parts: Drive's simple upload is limited), with the boot report if asked. */
+    fun exportSelected(ids: Set<String>, withReport: Boolean) {
+        if (_export.value.running) return
+        val items = _export.value.items.filter { it.id in ids }
+        if (items.isEmpty() && !withReport) { _export.value = _export.value.copy(message = "Nothing selected."); return }
+        fun say(m: String, running: Boolean = true) { _export.value = _export.value.copy(message = m, running = running) }
+        say("Starting…")
+        exportJob = scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            var parts = 0; var failed = 0; var done = 0
+            try {
+                if (withReport) runCatching { uploadReport(RadioProbe.bootReport(app)) }.onFailure { failed++ }
+                val files = items.flatMap { it.files }.distinct()
+                val chunk = 4 * 1024 * 1024
+                for (f in files) {
+                    try {
+                        val n = ((f.length() + chunk - 1) / chunk).toInt()
+                        f.inputStream().use { input ->
+                            val buf = ByteArray(chunk)
+                            for (i in 0 until n) {
+                                var len = 0
+                                while (len < chunk) { val got = input.read(buf, len, chunk - len); if (got < 0) break; len += got }
+                                val r = uploadFile(exportName(f) + if (n > 1) ".part%02d".format(i + 1) else "", buf.copyOf(len))
+                                if (r == null || !r.startsWith("Uploaded")) failed++ else parts++
+                                ensureActive()
+                                say("File ${done + 1} of ${files.size}: ${f.name}, part ${i + 1} of $n")
+                            }
+                        }
+                    } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (e: Exception) { failed++ }
+                    done++
+                }
+                say("Done: $done files, $parts parts uploaded" + if (failed > 0) ", $failed failed (sign in to Drive in Settings?)" else ".", false)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                say("Stopped after $done files.", false); throw e
+            }
+        }
+    }
+
+    fun stopExport() { exportJob?.cancel() }
 
     // ------------------------------------------------------------------------------------ TuneIn
     private fun loadFavs() = tuneKv.get("fav").orEmpty().lineSequence().mapNotNull { Station.decode(it) }.toList()

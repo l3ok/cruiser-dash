@@ -11,6 +11,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import java.io.File
+import androidx.compose.ui.test.performClick
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -458,4 +459,28 @@ class ScreenshotTest {
         rule.mainClock.advanceTimeBy(1_500); org.junit.Assert.assertFalse(shown())
         org.junit.Assert.assertEquals(listOf(true), steps)
     }
+
+    private fun exportItems() = za.lc79.dash.media.sortForExport(
+        listOf(
+            za.lc79.dash.media.ExportItem("com.spotify.music", "Spotify", "com.spotify.music  v9.2", emptyList(), 84_000_000, false, za.lc79.dash.media.ExportGroup.APP),
+            za.lc79.dash.media.ExportItem("com.sprd.engineermode", "EngineerMode", "com.sprd.engineermode  v2.0", emptyList(), 6_400_000, true, za.lc79.dash.media.ExportGroup.APP),
+            za.lc79.dash.media.ExportItem("com.tw.core", "TWCore", "com.tw.core  v7.3", emptyList(), 900_000, true, za.lc79.dash.media.ExportGroup.APP),
+            za.lc79.dash.media.ExportItem("/system/framework/services.jar", "services.jar", "/system/framework", emptyList(), 12_000_000, false, za.lc79.dash.media.ExportGroup.FILE),
+        ),
+    )
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun exportScreenSendsOnlyWhatIsTicked() {
+        var sent: Pair<Set<String>, Boolean>? = null
+        rule.setContent { za.lc79.dash.ui.ExportScreen(za.lc79.dash.media.ExportUi(exportItems()), za.lc79.dash.ui.ExportActions(onExport = { ids, r -> sent = ids to r })) {} }
+        fun tap(text: String) = rule.onNode(hasText(text, substring = true)).performClick()
+        tap("EXPORT SELECTED"); rule.runOnIdle { org.junit.Assert.assertEquals(emptySet<String>() to true, sent) }
+        tap("EngineerMode"); tap("EXPORT SELECTED")
+        rule.runOnIdle { org.junit.Assert.assertEquals(setOf("com.sprd.engineermode") to true, sent) }
+        rule.onNode(hasText("SYSTEM FILES")).performClick(); tap("services.jar"); tap("BOOT / SYSTEM REPORT"); tap("EXPORT SELECTED (2")
+        rule.runOnIdle { org.junit.Assert.assertEquals(setOf("com.sprd.engineermode", "/system/framework/services.jar") to false, sent) }
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun exportScreen1024() = renderContent("export-1024x600") { za.lc79.dash.ui.ExportScreen(za.lc79.dash.media.ExportUi(exportItems()), za.lc79.dash.ui.ExportActions()) {} }
 }
