@@ -21,6 +21,8 @@ data class AppSettings(
     val lat: Double = -26.2,
     val lon: Double = 28.05,
     val units: Units = Units(),
+    /** Shows the logs, exports and probes. Switched on by tapping the version line in Settings five times. */
+    val debug: Boolean = false,
     val autoVolume: za.lc79.dash.audio.AutoVolumeConfig = za.lc79.dash.audio.AutoVolumeConfig(),
 ) {
     val textScale: Float get() = when (textStep) { 0 -> 1.0f; 1 -> 1.12f; else -> 1.25f }
@@ -38,6 +40,7 @@ class SettingsStore(private val kv: KeyValues) {
         nightBrightnessPct = kv.get("nightB")?.toIntOrNull()?.coerceIn(1, 100) ?: 25,
         textStep = kv.get("text")?.toIntOrNull()?.coerceIn(0, 2) ?: 1,
         autoRecord = kv.get("auto") != "0",
+        debug = kv.get("debug") == "1",
         lat = kv.get("lat")?.toDoubleOrNull() ?: -26.2,
         lon = kv.get("lon")?.toDoubleOrNull() ?: 28.05,
         autoVolume = za.lc79.dash.audio.AutoVolumeConfig().let { d ->
@@ -51,7 +54,7 @@ class SettingsStore(private val kv: KeyValues) {
 
     fun update(s: AppSettings) {
         kv.put("theme", s.themeMode.name); kv.put("dayB", s.dayBrightnessPct.toString()); kv.put("nightB", s.nightBrightnessPct.toString())
-        kv.put("text", s.textStep.toString()); kv.put("auto", if (s.autoRecord) "1" else "0")
+        kv.put("text", s.textStep.toString()); kv.put("auto", if (s.autoRecord) "1" else "0"); kv.put("debug", if (s.debug) "1" else "0")
         kv.put("lat", s.lat.toString()); kv.put("lon", s.lon.toString())
         s.autoVolume.let { v ->
             kv.put("avOn", if (v.on) "1" else "0"); kv.put("avStart", v.startKmh.toString()); kv.put("avMax", v.maxKmh.toString())

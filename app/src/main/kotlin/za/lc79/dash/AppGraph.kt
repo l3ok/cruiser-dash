@@ -244,14 +244,16 @@ class AppGraph(private val app: DashApp) {
             if (n++ % 15 == 0) {
                 if (recTick++ % 20 == 0) runCatching { recUploader.run(force = false) }       // every 10 minutes
                 rebindNavListener()
-                // a crash record that has not been uploaded yet goes to the Drive log folder by itself
-                za.lc79.dash.util.CrashLog.text().takeIf { it.isNotBlank() }?.let {
-                    val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(java.util.Date())
-                    runCatching { planner.uploadOnce("crash", "cruiser-crash-$stamp.txt", "text/plain", it.toByteArray()) }
-                }
-                za.lc79.dash.util.StartupJournal.text(app).takeIf { it.isNotBlank() }?.let {
-                    val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(java.util.Date())
-                    runCatching { planner.uploadOnce("startup", "cruiser-startup-$stamp.txt", "text/plain", it.toByteArray()) }
+                // with the debug tools on, crash records and the start log go to the Drive uploads folder by themselves
+                if (settings.config.value.debug) {
+                    za.lc79.dash.util.CrashLog.text().takeIf { it.isNotBlank() }?.let {
+                        val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(java.util.Date())
+                        runCatching { planner.uploadOnce("crash", "cruiser-crash-$stamp.txt", "text/plain", it.toByteArray()) }
+                    }
+                    za.lc79.dash.util.StartupJournal.text(app).takeIf { it.isNotBlank() }?.let {
+                        val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(java.util.Date())
+                        runCatching { planner.uploadOnce("startup", "cruiser-startup-$stamp.txt", "text/plain", it.toByteArray()) }
+                    }
                 }
             }
             if (planner.syncDue()) runCatching { planner.sync() }

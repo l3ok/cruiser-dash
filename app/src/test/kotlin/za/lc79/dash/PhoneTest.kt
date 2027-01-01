@@ -90,7 +90,7 @@ class PhoneTest {
         val m = HashMap<String, String>()
         val kv = object : za.lc79.dash.wifi.KeyValues { override fun get(key: String) = m[key]; override fun put(key: String, value: String) { m[key] = value } }
         assertEquals(PhoneConfig(), PhoneStore(kv).config.value)
-        val c = PhoneConfig(listOf(Phone("AA:01", "Bok’s iPhone 11", "Bok’s iPhone"), Phone("AA:02", "Work + spare")), autoConnect = false, wakeHotspot = false)
+        val c = PhoneConfig(listOf(Phone("AA:01", "Sam’s iPhone 11", "Sam’s iPhone"), Phone("AA:02", "Work + spare")), autoConnect = false, wakeHotspot = false)
         PhoneStore(kv).update(c)
         assertEquals(c, PhoneStore(kv).config.value)
     }

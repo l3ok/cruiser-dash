@@ -78,10 +78,11 @@ class DayNightTest {
         assertEquals(AppSettings(), a.config.value)
         assertEquals(1.0f, a.config.value.brightness(false), 0.001f)
         assertEquals(0.25f, a.config.value.brightness(true), 0.001f)
-        a.update(a.config.value.copy(themeMode = ThemeMode.NIGHT, dayBrightnessPct = 80, nightBrightnessPct = 1, textStep = 2, autoRecord = false))
+        a.update(a.config.value.copy(themeMode = ThemeMode.NIGHT, dayBrightnessPct = 80, nightBrightnessPct = 1, textStep = 2, autoRecord = false, debug = true))
         val b = SettingsStore(kv).config.value
         assertEquals(ThemeMode.NIGHT, b.themeMode); assertEquals(0.8f, b.brightness(false), 0.001f)
-        assertEquals(0.20f, b.brightness(true), 0.001f); assertEquals(1.25f, b.textScale, 0.001f); assertFalse(b.autoRecord)
+        assertEquals(0.20f, b.brightness(true), 0.001f); assertEquals(1.25f, b.textScale, 0.001f); assertFalse(b.autoRecord); assertTrue(b.debug)
+        b.let { a.update(it.copy(debug = false)) }; assertFalse(SettingsStore(kv).config.value.debug)
         assertEquals(1.0f, AppSettings(textStep = 0).textScale, 0.001f)
     }
 }

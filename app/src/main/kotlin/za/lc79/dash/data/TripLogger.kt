@@ -44,7 +44,7 @@ class TripLogger(
         val f = File(dir, "trip-$stamp.csv")
         fileName = f.name
         w = BufferedWriter(FileWriter(f)).also {
-            it.write("# lc79 trip log started $stamp $header\n")
+            it.write("# cruiser-dash trip log started $stamp $header\n")
             it.write("t_ms,id,hex,value,extra\n")
         }
         t0 = clock(); rows = 0; lastFlush = t0; lastSnap = -10_000L

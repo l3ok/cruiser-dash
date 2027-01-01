@@ -355,7 +355,7 @@ private fun RadioTab(now: NowPlaying, radio: RadioUi, a: MediaActions, tw: za.lc
             Column(verticalArrangement = Arrangement.spacedBy(scaledDp(6f))) {
                 Label("Device radio (FM tuner)", size = 14f, color = C.Text)
                 Label(tw.status.ifBlank { "Connecting to the tuner…" }, size = 13f, color = C.Warn)
-                Label(if (radio.tunerPkg != null) "Factory tuner app: ${radio.tunerPkg}" else "No tuner app found yet. Settings → Debug → Radio probe.", size = 12f)
+                Label(if (radio.tunerPkg != null) "Factory tuner app: ${radio.tunerPkg}" else "No tuner app found on this radio.", size = 12f)
                 if (radio.tunerPkg != null) Row(horizontalArrangement = Arrangement.spacedBy(scaledDp(8f))) { Button("Open tuner app", a.onOpenRadio) }
             }
         }

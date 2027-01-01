@@ -141,7 +141,7 @@ fun DashboardScreen(
         return
     }
     if (screen == 2) {
-        FuelScreen(state.engine, fuel, trip, fuelActions) { screen = 0 }
+        FuelScreen(state.engine, fuel, trip, fuelActions, debug = settings.debug) { screen = 0 }
         return
     }
     if (screen == 4) {
@@ -149,7 +149,7 @@ fun DashboardScreen(
         return
     }
     if (screen == 7) {
-        PlacesScreen(places, placesActions, onOpenMaps = navActions.onOpenMaps, onLog = { screen = 8 }, onSettings = { screen = 4 }) { screen = 0 }
+        PlacesScreen(places, placesActions, onOpenMaps = navActions.onOpenMaps, onLog = if (settings.debug) ({ screen = 8 }) else null, onSettings = { screen = 4 }) { screen = 0 }
         return
     }
     if (screen == 9) {
@@ -173,11 +173,11 @@ fun DashboardScreen(
         return
     }
     if (screen == 11 && phoneLog != null) {
-        PhoneScreen(phone, phoneCfg, wifiCfg.networks.map { it.ssid }, phoneLog, phoneActions) { screen = 0 }
+        PhoneScreen(phone, phoneCfg, wifiCfg.networks.map { it.ssid }, phoneLog, phoneActions, debug = settings.debug) { screen = 0 }
         return
     }
     if (screen == 3 && wifiLog != null) {
-        WifiScreen(wifi, wifiCfg, wifiLog, wifiActions, wifiNearby) { screen = 0 }
+        WifiScreen(wifi, wifiCfg, wifiLog, wifiActions, wifiNearby, debug = settings.debug) { screen = 0 }
         return
     }
     BoxWithConstraints(Modifier.fillMaxSize().screenBg()) {
@@ -188,7 +188,7 @@ fun DashboardScreen(
                 Modifier.fillMaxSize().padding(scaledDp(12f)),
                 verticalArrangement = Arrangement.spacedBy(gap),
             ) {
-                TopStrip(state, bt, trip, wifi, phone, onOpenLog = { if (log != null) screen = 1 }, onOpenWifi = { screen = 3 }, onOpenPhones = { screen = 11 }, onOpenSettings = { screen = 4 }, onToggleTrip = { fuelActions.onTrip(!trip.on) }, updateAvailable = update.available, onOpenFaults = { screen = 9 })
+                TopStrip(state, bt, trip, wifi, phone, onOpenLog = if (settings.debug && log != null) ({ screen = 1 }) else null, onOpenWifi = { screen = 3 }, onOpenPhones = { screen = 11 }, onOpenSettings = { screen = 4 }, onToggleTrip = { fuelActions.onTrip(!trip.on) }, updateAvailable = update.available, onOpenFaults = { screen = 9 })
                 StatusBanner(state, bt, onBanner)
                 Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
@@ -238,7 +238,7 @@ private fun VolumeKey(text: String, onClick: () -> kotlin.Unit) {
 }
 
 @Composable
-private fun TopStrip(s: DashboardState, bt: BtStatus, trip: TripStatus, wifi: WifiUi, phone: za.lc79.dash.phone.PhoneUi, onOpenLog: () -> kotlin.Unit, onOpenWifi: () -> kotlin.Unit, onOpenPhones: () -> kotlin.Unit, onOpenSettings: () -> kotlin.Unit, onToggleTrip: () -> kotlin.Unit, updateAvailable: Boolean = false, onOpenFaults: () -> kotlin.Unit = {}) {
+private fun TopStrip(s: DashboardState, bt: BtStatus, trip: TripStatus, wifi: WifiUi, phone: za.lc79.dash.phone.PhoneUi, onOpenLog: (() -> kotlin.Unit)?, onOpenWifi: () -> kotlin.Unit, onOpenPhones: () -> kotlin.Unit, onOpenSettings: () -> kotlin.Unit, onToggleTrip: () -> kotlin.Unit, updateAvailable: Boolean = false, onOpenFaults: () -> kotlin.Unit = {}) {
     val e = s.engine
     val simLabel = when {
         s.engineLink == LinkState.SIM && s.batteryLink == LinkState.SIM -> "Sim"
@@ -248,7 +248,7 @@ private fun TopStrip(s: DashboardState, bt: BtStatus, trip: TripStatus, wifi: Wi
     }
     Row(Modifier.fillMaxWidth().height(scaledDp(72f)), verticalAlignment = Alignment.CenterVertically) {
         Box(
-            Modifier.fillMaxHeight().pointerInput(Unit) { detectTapGestures(onLongPress = { onOpenLog() }, onTap = { onOpenSettings() }) },
+            Modifier.fillMaxHeight().pointerInput(onOpenLog != null) { detectTapGestures(onLongPress = onOpenLog?.let { f -> { _ -> f() } }, onTap = { onOpenSettings() }) },
             contentAlignment = Alignment.Center,
         ) { Image(painterResource(R.drawable.logo), "Toyota Land Cruiser", Modifier.width(scaledDp(if (trip.on) 200f else 228f))) }
         Box(Modifier.width(scaledDp(168f)).padding(horizontal = scaledDp(12f)), contentAlignment = Alignment.Center) {
@@ -276,8 +276,8 @@ private fun TopStrip(s: DashboardState, bt: BtStatus, trip: TripStatus, wifi: Wi
             StatusIcon(Icon.WIFI, "Wi-Fi", phaseColor(wifi.phase), onOpenWifi)
         }
         Column {
-            StatusIcon(Icon.OBD, "OBD", linkColor(s.engineLink), onOpenLog)
-            StatusIcon(Icon.SHUNT, "Shunt", linkColor(s.batteryLink), onOpenLog)
+            StatusIcon(Icon.OBD, "OBD", linkColor(s.engineLink), onOpenLog ?: onOpenFaults)
+            StatusIcon(Icon.SHUNT, "Shunt", linkColor(s.batteryLink), onOpenLog ?: onOpenSettings)
         }
         Spacer(Modifier.width(scaledDp(6f)))
         // Big enough to hit on the move.

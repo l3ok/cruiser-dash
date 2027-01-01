@@ -106,7 +106,7 @@ class FuelTripTest {
         log.stop()
         val f = log.latestFile()!!
         val lines = f.readLines()
-        assertTrue(lines[0].startsWith("# lc79 trip log started"))
+        assertTrue(lines[0].startsWith("# cruiser-dash trip log started"))
         assertEquals("t_ms,id,hex,value,extra", lines[1])
         assertEquals("500,01-0C,1AF8,1726.000,", lines[2])
         assertEquals("1000,21-AD,000001C1023C4040,,", lines[3])

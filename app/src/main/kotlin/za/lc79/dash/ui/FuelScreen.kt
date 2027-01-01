@@ -55,7 +55,7 @@ private fun fmt(v: Number?, d: Int = 1) = v?.let { String.format(Locale.US, "%.$
  * Open it by tapping the Fuel card on the dashboard.
  */
 @Composable
-fun FuelScreen(e: EngineState?, fuel: FuelInfo?, trip: TripStatus, a: FuelActions, onClose: () -> kotlin.Unit) {
+fun FuelScreen(e: EngineState?, fuel: FuelInfo?, trip: TripStatus, a: FuelActions, debug: Boolean = false, onClose: () -> kotlin.Unit) {
     BoxWithConstraints(Modifier.fillMaxSize().screenBg()) {
         val scale = minOf(maxWidth.value / 960f, maxHeight.value / 540f)
         CompositionLocalProvider(LocalScale provides scale) {
@@ -71,7 +71,7 @@ fun FuelScreen(e: EngineState?, fuel: FuelInfo?, trip: TripStatus, a: FuelAction
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Label("Fuel", size = 18f, color = C.Text)
                     Spacer(Modifier.width(scaledDp(12f)))
-                    Label("flow = k × rpm × load%   k = ${fmt(fuel?.k, 4)}", size = 12f)
+                    if (debug) Label("flow = k × rpm × load%   k = ${fmt(fuel?.k, 4)}", size = 12f)
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End) {
                         Button(if (trip.on) "Stop rec" else "Start rec") { a.onTrip(!trip.on) }
                         Spacer(Modifier.width(scaledDp(8f)))

@@ -18,7 +18,7 @@ data class SpotifyUi(
     val results: List<SpItem> = emptyList(), val playlists: List<SpItem> = emptyList(), val devices: List<SpDevice> = emptyList(), val savedDevice: String = "",
     val shuffleOn: Boolean = false, val playlistUri: String = "", val playlistName: String = "", val playlistTracks: List<SpItem> = emptyList(),
 )
-/** The pick list behind Settings > Debug > EXPORT SYSTEM FILES. [items] is empty until loaded. */
+/** The pick list behind Settings > Debug > Export system files. [items] is empty until loaded. */
 data class ExportUi(val items: List<ExportItem> = emptyList(), val loading: Boolean = false, val running: Boolean = false, val message: String = "")
 data class RadioUi(val tunerPkg: String? = null, val report: String = "", val message: String = "")
 
@@ -83,7 +83,7 @@ class MediaCenter(private val app: Context, private val scope: CoroutineScope, p
             MediaSrc.RADIO -> {
                 stream.pause(); hub.pauseOthers(tunerPkg)
                 if (tw.open() == null) tw.resume()
-                else if (!openRadioApp()) return "No radio app found. Use Radio probe under Settings, Debug."
+                else if (!openRadioApp()) return "No tuner app found on this radio."
             }
             MediaSrc.OTHER -> {}
         }
@@ -109,7 +109,7 @@ class MediaCenter(private val app: Context, private val scope: CoroutineScope, p
         }
     }
 
-    /** Just the boot/user-restriction/device-owner report — seconds, not minutes. Use EXPORT SYSTEM FILES only when the APKs themselves are needed. */
+    /** Just the boot/user-restriction/device-owner report — seconds, not minutes. Use Export system files only when the APKs themselves are needed. */
     fun exportReportOnly() {
         _radio.value = _radio.value.copy(message = "Collecting the report…")
         scope.launch {

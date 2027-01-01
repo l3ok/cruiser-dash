@@ -23,7 +23,7 @@ class UpdateActions(
 
 /** Software updates from the app's GitHub releases. */
 @Composable
-fun UpdateCard(u: UpdateUi, a: UpdateActions) {
+fun UpdateCard(u: UpdateUi, a: UpdateActions, debug: Boolean = false) {
     var repo by remember(u.repo) { mutableStateOf(u.repo) }
     var token by remember(u.token) { mutableStateOf(u.token) }
     var show by remember { mutableStateOf(false) }
@@ -33,15 +33,17 @@ fun UpdateCard(u: UpdateUi, a: UpdateActions) {
                 Label("Software update", Modifier.weight(1f), size = 13f)
                 Label("installed: version ${u.current}", size = 13f, color = C.Text)
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Label("GitHub repo", Modifier.width(scaledDp(110f)), size = 12f)
-                TextBox(repo, { repo = it }, "owner/name", Modifier.weight(1f))
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Label("Token", Modifier.width(scaledDp(110f)), size = 12f)
-                TextBox(token, { token = it }, "only for a private repository (read-only)", Modifier.weight(1f), password = !show)
-                Spacer(Modifier.width(scaledDp(8f)))
-                Button(if (show) "Hide" else "Show") { show = !show }
+            if (debug) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Label("GitHub repo", Modifier.width(scaledDp(110f)), size = 12f)
+                    TextBox(repo, { repo = it }, "owner/name", Modifier.weight(1f))
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Label("Token", Modifier.width(scaledDp(110f)), size = 12f)
+                    TextBox(token, { token = it }, "only for a private repository (read-only)", Modifier.weight(1f), password = !show)
+                    Spacer(Modifier.width(scaledDp(8f)))
+                    Button(if (show) "Hide" else "Show") { show = !show }
+                }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Button(if (u.busy && u.progress < 0) "Working…" else "Check now") { a.onCheck(repo, token) }

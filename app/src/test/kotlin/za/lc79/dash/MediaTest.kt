@@ -88,10 +88,10 @@ class MediaTest {
     }
 
     @Test fun playerChoicePrefersSavedThenHardwareNameThenActive() {
-        val phone = SpDevice("1", "Bok's iPhone", "Smartphone", active = true)
+        val phone = SpDevice("1", "Sam's iPhone", "Smartphone", active = true)
         val radio = SpDevice("2", "sprd s9863a1h10", "Automobile")
         assertEquals("2", chooseDevice(listOf(phone, radio), null, listOf("s9863a1h10", "TS18"))!!.id)
-        assertEquals("1", chooseDevice(listOf(phone, radio), "Bok's iPhone", listOf("s9863a1h10"))!!.id)
+        assertEquals("1", chooseDevice(listOf(phone, radio), "Sam's iPhone", listOf("s9863a1h10"))!!.id)
         assertEquals("1", chooseDevice(listOf(phone), null, listOf("zzz"))!!.id)       // falls back to the active one
         assertNull(chooseDevice(listOf(SpDevice("3", "Kitchen", "Speaker")), null, listOf("zzz")))
     }

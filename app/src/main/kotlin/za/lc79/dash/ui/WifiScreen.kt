@@ -81,7 +81,7 @@ private fun phaseText(p: WifiPhase) = when (p) {
 
 /** Hotspot set-up, live status and the drop timeline. Opened by tapping the WIFI dot in the header. */
 @Composable
-fun WifiScreen(ui: WifiUi, cfg: WifiConfig, log: EventLog, a: WifiActions, nearby: List<NearbyNet> = emptyList(), pickerOpen: Boolean = false, onClose: () -> kotlin.Unit) {
+fun WifiScreen(ui: WifiUi, cfg: WifiConfig, log: EventLog, a: WifiActions, nearby: List<NearbyNet> = emptyList(), pickerOpen: Boolean = false, debug: Boolean = false, onClose: () -> kotlin.Unit) {
     BoxWithConstraints(Modifier.fillMaxSize().screenBg()) {
         val scale = minOf(maxWidth.value / 960f, maxHeight.value / 540f)
         CompositionLocalProvider(LocalScale provides scale) {
@@ -105,8 +105,7 @@ fun WifiScreen(ui: WifiUi, cfg: WifiConfig, log: EventLog, a: WifiActions, nearb
                         Spacer(Modifier.width(scaledDp(8f)))
                         Button("Scan") { a.onScan() }
                         Spacer(Modifier.width(scaledDp(8f)))
-                        Button("Export") { msg = a.onExport()?.let { "Saved Downloads/$it" } ?: "Export failed" }
-                        Spacer(Modifier.width(scaledDp(8f)))
+                        if (debug) { Button("Export") { msg = a.onExport()?.let { "Saved Downloads/$it" } ?: "Export failed" }; Spacer(Modifier.width(scaledDp(8f))) }
                         Button("Close", onClose)
                     }
                 }
@@ -189,7 +188,7 @@ fun WifiScreen(ui: WifiUi, cfg: WifiConfig, log: EventLog, a: WifiActions, nearb
                         )
                     }
                 }
-                Box(Modifier.weight(1f).fillMaxWidth().well().padding(scaledDp(8f))) {
+                if (debug) Box(Modifier.weight(1f).fillMaxWidth().well().padding(scaledDp(8f))) {
                     LazyColumn(state = list) {
                         items(lines) { l ->
                             Text(

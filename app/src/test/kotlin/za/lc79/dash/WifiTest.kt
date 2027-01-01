@@ -80,9 +80,9 @@ class WifiTest {
         val a = WifiConfigStore(kv)
         assertEquals(WifiConfig(), a.config.value)
         assertTrue(a.config.value.autoConnect); assertTrue(a.config.value.keepAwake); assertFalse(a.config.value.showAtBoot)
-        a.update(WifiConfig(networks = listOf(WifiNet("  Bok's iPhone ", "secret 12+3%"), WifiNet("", "x"), WifiNet("Home Net", "pw")), autoConnect = false, showAtBoot = true))
+        a.update(WifiConfig(networks = listOf(WifiNet("  Sam's iPhone ", "secret 12+3%"), WifiNet("", "x"), WifiNet("Home Net", "pw")), autoConnect = false, showAtBoot = true))
         val b = WifiConfigStore(kv)                                     // a fresh process, as at boot
-        assertEquals(listOf(WifiNet("Bok's iPhone", "secret 12+3%"), WifiNet("Home Net", "pw")), b.config.value.networks)   // trimmed, blank dropped, order kept
+        assertEquals(listOf(WifiNet("Sam's iPhone", "secret 12+3%"), WifiNet("Home Net", "pw")), b.config.value.networks)   // trimmed, blank dropped, order kept
         assertFalse(b.config.value.autoConnect)
         assertTrue(b.config.value.showAtBoot)
     }
@@ -117,13 +117,13 @@ class WifiTest {
 
     @Test fun pickerListIsUniqueStrongestFirstAndKeepsTheConnectedNetwork() {
         val raw = listOf(
-            za.lc79.dash.wifi.RawScan("Bok iPhone", -71, 2437), za.lc79.dash.wifi.RawScan("Bok iPhone", -48, 2462),   // two APs: keep -48
+            za.lc79.dash.wifi.RawScan("My iPhone", -71, 2437), za.lc79.dash.wifi.RawScan("My iPhone", -48, 2462),   // two APs: keep -48
             za.lc79.dash.wifi.RawScan("HomeNet", -60, 5200), za.lc79.dash.wifi.RawScan("", -50, 2412),                 // hidden: dropped
             za.lc79.dash.wifi.RawScan(null, -40, 2412), za.lc79.dash.wifi.RawScan("<unknown ssid>", -30, 2412),
             za.lc79.dash.wifi.RawScan("Neighbour", -85, 2412),
         )
         val l = za.lc79.dash.wifi.nearbyFrom(raw, connectedSsid = "CarHotspot", connectedRssi = -55, connectedFreq = 2437)
-        assertEquals(listOf("Bok iPhone", "CarHotspot", "HomeNet", "Neighbour"), l.map { it.ssid })
+        assertEquals(listOf("My iPhone", "CarHotspot", "HomeNet", "Neighbour"), l.map { it.ssid })
         assertEquals(-48, l[0].rssi)
         assertEquals(2462, l[0].freqMhz)
         // connected network that the scan missed is still offered; one that the scan saw is not duplicated

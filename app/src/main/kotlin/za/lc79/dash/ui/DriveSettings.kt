@@ -55,14 +55,14 @@ fun DriveCard(places: PlacesUi, auth: AuthUi, a: DriveActions) {
                 TextBox(trip, { trip = it }, "cruiser/trips", Modifier.weight(1f))
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Label("Logs folder", Modifier.width(scaledDp(110f)), size = 12f)
+                Label("Uploads folder", Modifier.width(scaledDp(110f)), size = 12f)
                 TextBox(logs, { logs = it }, "cruiser/logs", Modifier.weight(1f))
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Label("Exported logs", Modifier.width(scaledDp(110f)), size = 12f)
-                Toggle("Upload to the logs folder", places.uploadLogs) { a.onToggleUpload(it) }
+                Label("Exports", Modifier.width(scaledDp(110f)), size = 12f)
+                Toggle("Upload too", places.uploadLogs) { a.onToggleUpload(it) }
                 Spacer(Modifier.width(scaledDp(10f)))
-                Label("Exports still also save to Downloads. The app only sees folders it created itself.", Modifier.weight(1f), size = 11f)
+                Label("Exported files always go to Downloads; this also sends them to the uploads folder, which the app creates itself.", Modifier.weight(1f), size = 11f)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Label("Recordings", Modifier.width(scaledDp(110f)), size = 12f)

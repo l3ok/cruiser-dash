@@ -23,28 +23,6 @@ class DiagActions(
     val onExportStartup: () -> String? = { null },
 )
 
-/** Crash records kept on the device, for finding out why the app stopped. */
-@Composable
-fun DiagCard(c: CrashSummary, a: DiagActions) {
-    var msg by remember { mutableStateOf("") }
-    Card(Modifier.fillMaxWidth()) {
-        Column(verticalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
-            Label("Diagnostics", size = 13f)
-            Label(
-                if (c.count == 0) "No crashes recorded." else "${c.count} crash record${if (c.count == 1) "" else "s"}. Latest: ${c.last}",
-                size = 12f, color = if (c.count == 0) C.Ok else C.Warn,
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Button("Export crash log") { msg = a.onExport()?.let { "Saved Downloads/$it" } ?: "Export failed" }
-                Spacer(Modifier.width(scaledDp(8f)))
-                if (c.count > 0) Button("Clear") { a.onClear(); msg = "Cleared." }
-                Spacer(Modifier.width(scaledDp(10f)))
-                if (msg.isNotEmpty()) Label(msg, size = 12f, color = C.Ok)
-            }
-        }
-    }
-}
-
 /** Whether the background service is alive and how it got started (or why it did not), from the on-device journal. */
 @Composable
 fun BackgroundCard(a: DiagActions) {
@@ -116,18 +94,21 @@ class DebugActions(
     val radioMessage: String = "",
 )
 
-/** Everything meant for finding faults rather than driving: logs, exports and probes. Collapsed until opened. */
+/** Everything meant for finding faults rather than driving: logs, exports and probes. Only shown after five taps on the version line. */
 @Composable
-fun DebugCard(c: CrashSummary, a: DiagActions, d: DebugActions) {
+fun DebugCard(c: CrashSummary, a: DiagActions, d: DebugActions, onHide: () -> kotlin.Unit = {}) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var open by remember { mutableStateOf(false) }
     var tick by remember { mutableStateOf(0) }
     var msg by remember { mutableStateOf("") }
     Card(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
-            Label((if (open) "▾ " else "▸ ") + "Debug", Modifier.fillMaxWidth().clickable { open = !open }, size = 13f)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Label((if (open) "▾ " else "▸ ") + "Debug", Modifier.weight(1f).clickable { open = !open }, size = 13f)
+                Button("Hide debug", onHide)
+            }
             if (open) {
-                Label("Logs, exports and probes for finding faults. Exports upload to the Drive logs folder when signed in.", size = 12f)
+                Label("Logs, exports and probes for finding faults. Exports, crash and start logs upload to the Drive logs folder when signed in.", size = 12f)
                 Label(
                     if (c.count == 0) "No crashes recorded." else "${c.count} crash record${if (c.count == 1) "" else "s"}. Latest: ${c.last}",
                     size = 12f, color = if (c.count == 0) C.Ok else C.Warn,

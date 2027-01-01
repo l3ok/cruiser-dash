@@ -60,7 +60,7 @@ class DashboardViewModel(private val app: Application) : AndroidViewModel(app) {
     fun saveVictron(mac: String, key: String): String? = graph.victronConfig.save(mac, key)
     fun syncPlaces() { graph.scope.launch { runCatching { graph.planner.sync() } } }
     fun exportNav(): String? {
-        val name = "lc79-nav-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".txt"
+        val name = "cruiser-nav-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".txt"
         return saveToDownloads(name, "text/plain", nav.log.exportText().toByteArray())
     }
     fun resetTrip(i: Int) = obd.meters.reset(i)
@@ -100,13 +100,13 @@ class DashboardViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun exportWifi(): String? {
-        val name = "lc79-wifi-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".txt"
+        val name = "cruiser-wifi-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".txt"
         return saveToDownloads(name, "text/plain", wifi.exportText().toByteArray())
     }
 
     /** Writes the OBD log to Downloads (no permission needed on Android 10+). Returns the file name. */
     fun exportLog(): String? {
-        val name = "lc79-obd-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".txt"
+        val name = "cruiser-obd-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".txt"
         return saveToDownloads(name, "text/plain", obd.log.exportText().toByteArray())
     }
 

@@ -42,7 +42,7 @@ class PhoneActions(
 
 /** Phone priority, the hotspot each phone provides, and what the link has been doing. Opened by tapping the BT dot. */
 @Composable
-fun PhoneScreen(ui: PhoneUi, cfg: PhoneConfig, hotspots: List<String>, log: EventLog, a: PhoneActions, onClose: () -> kotlin.Unit) {
+fun PhoneScreen(ui: PhoneUi, cfg: PhoneConfig, hotspots: List<String>, log: EventLog, a: PhoneActions, debug: Boolean = false, onClose: () -> kotlin.Unit) {
     BoxWithConstraints(Modifier.fillMaxSize().screenBg()) {
         val scale = minOf(maxWidth.value / 960f, maxHeight.value / 540f)
         CompositionLocalProvider(LocalScale provides scale) {
@@ -64,7 +64,7 @@ fun PhoneScreen(ui: PhoneUi, cfg: PhoneConfig, hotspots: List<String>, log: Even
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(scaledDp(8f), Alignment.End)) {
                         if (ui.link == PhoneLink.CONNECTED) Button("Disconnect", a.onDisconnect)
                         Button("Refresh", a.onRefresh)
-                        Button("Export") { msg = a.onExport()?.let { "Saved Downloads/$it" } ?: "Export failed" }
+                        if (debug) Button("Export") { msg = a.onExport()?.let { "Saved Downloads/$it" } ?: "Export failed" }
                         Button("Close", onClose)
                     }
                 }
@@ -93,7 +93,7 @@ fun PhoneScreen(ui: PhoneUi, cfg: PhoneConfig, hotspots: List<String>, log: Even
                         Label("When the linked hotspot stays hidden for a minute, the phone is disconnected and reconnected so its automation switches the hotspot on (at most 3 times, never in a call; music pauses for a few seconds).", size = 11f)
                     }
                 }
-                Box(Modifier.weight(1f).fillMaxWidth().well().padding(scaledDp(8f))) {
+                if (debug) Box(Modifier.weight(1f).fillMaxWidth().well().padding(scaledDp(8f))) {
                     LazyColumn(state = list) {
                         items(lines) { l -> Text(l, fontSize = scaledSp(10.5f), fontFamily = FontFamily.Monospace, color = if (" ! " in l) C.Warn else C.Text) }
                     }

@@ -13,7 +13,7 @@ suspend fun httpGetText(url: String, headers: Map<String, String> = emptyMap()):
     repeat(6) {
         val c = URL(u).openConnection() as HttpURLConnection
         c.connectTimeout = 15_000; c.readTimeout = 15_000; c.instanceFollowRedirects = false
-        c.setRequestProperty("User-Agent", "LC79Dash")
+        c.setRequestProperty("User-Agent", "CruiserDash")
         headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
         try {
             val code = c.responseCode

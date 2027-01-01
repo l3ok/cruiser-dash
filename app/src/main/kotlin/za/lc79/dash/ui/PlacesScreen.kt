@@ -76,7 +76,7 @@ private fun PlaceRow(badge: String, title: String, sub: String, state: Int, acti
 
 /** Favourites (left) and the holiday route (right), both synced from Google Drive; tap one to start Google Maps navigation. */
 @Composable
-fun PlacesScreen(ui: PlacesUi, a: PlacesActions, onOpenMaps: () -> kotlin.Unit, onLog: () -> kotlin.Unit, onSettings: () -> kotlin.Unit, onClose: () -> kotlin.Unit) {
+fun PlacesScreen(ui: PlacesUi, a: PlacesActions, onOpenMaps: () -> kotlin.Unit, onLog: (() -> kotlin.Unit)?, onSettings: () -> kotlin.Unit, onClose: () -> kotlin.Unit) {
     BoxWithConstraints(Modifier.fillMaxSize().screenBg()) {
         val scale = minOf(maxWidth.value / 960f, maxHeight.value / 540f)
         CompositionLocalProvider(LocalScale provides scale) {
@@ -98,8 +98,7 @@ fun PlacesScreen(ui: PlacesUi, a: PlacesActions, onOpenMaps: () -> kotlin.Unit, 
                     Spacer(Modifier.width(scaledDp(8f)))
                     Button("Folders", onSettings)
                     Spacer(Modifier.width(scaledDp(8f)))
-                    Button("Log", onLog)
-                    Spacer(Modifier.width(scaledDp(8f)))
+                    if (onLog != null) { Button("Log", onLog); Spacer(Modifier.width(scaledDp(8f))) }
                     Button("Close", onClose)
                 }
                 Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(scaledDp(10f))) {

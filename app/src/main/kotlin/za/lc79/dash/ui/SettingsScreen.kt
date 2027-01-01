@@ -3,6 +3,7 @@ package za.lc79.dash.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -16,10 +17,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import za.lc79.dash.settings.AppSettings
 import za.lc79.dash.settings.DistUnit
@@ -28,6 +35,8 @@ import za.lc79.dash.settings.PressUnit
 import za.lc79.dash.settings.TempUnit
 import za.lc79.dash.settings.ThemeMode
 import za.lc79.dash.settings.Units
+
+private const val DEBUG_TAPS = 5
 
 class SettingsActions(
     val onEdit: ((AppSettings) -> AppSettings) -> kotlin.Unit = {},
@@ -130,7 +139,8 @@ fun SettingsScreen(
     BoxWithConstraints(Modifier.fillMaxSize().screenBg()) {
         val scale = minOf(maxWidth.value / 960f, maxHeight.value / 540f)
         CompositionLocalProvider(LocalScale provides scale) {
-            Column(Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(scaledDp(14f)), verticalArrangement = Arrangement.spacedBy(scaledDp(10f))) {
+            val scroll = androidx.compose.foundation.rememberScrollState()
+            Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(scaledDp(14f)), verticalArrangement = Arrangement.spacedBy(scaledDp(10f))) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Label("Settings", size = 18f, color = C.Text)
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End) { Button("Close", onClose) }
@@ -176,7 +186,7 @@ fun SettingsScreen(
                 AutoVolumeCard(s.autoVolume) { v -> a.onEdit { it.copy(autoVolume = v.fixed()) } }
                 SpeedCalCard(speedCal, speedCalActions)
                 VictronCard(victron, victronLink, onSaveVictron)
-                UpdateCard(update, updateActions)
+                UpdateCard(update, updateActions, s.debug)
                 BackgroundCard(diag)
                 DriveCard(places, auth, drive)
                 Card(Modifier.fillMaxWidth()) {
@@ -196,11 +206,18 @@ fun SettingsScreen(
                         Label("Everything runs and is saved on this device; nothing has to be uploaded.", size = 12f)
                     }
                 }
-                DebugCard(crash, diag, debug)
+                if (s.debug) DebugCard(crash, diag, debug) { a.onEdit { it.copy(debug = false) } }
+                var taps by remember { mutableStateOf(0) }
+                var revealed by remember { mutableStateOf(false) }
+                // the repository fields appear further up and push this down: bring the debug card back into view
+                LaunchedEffect(revealed) { if (revealed) { kotlinx.coroutines.delay(100); scroll.animateScrollTo(scroll.maxValue); revealed = false } }
+                LaunchedEffect(taps) { if (taps > 0) { kotlinx.coroutines.delay(2_000); taps = 0 } }
                 Label(
                     "Cruiser Dash ${update.current} · free software under the GNU GPL v3.0, with no warranty · source: github.com/l3ok/cruiser-dash · " +
                         "Toyota and Land Cruiser are Toyota's trademarks; this app is not affiliated with Toyota.",
-                    Modifier.fillMaxWidth(), size = 11f,
+                    // five quick taps show the debug tools; no ripple, so nothing gives it away
+                    Modifier.fillMaxWidth().pointerInput(s.debug) { if (!s.debug) detectTapGestures { if (++taps >= DEBUG_TAPS) { taps = 0; revealed = true; a.onEdit { it.copy(debug = true) } } } },
+                    size = 11f,
                 )
             }
         }

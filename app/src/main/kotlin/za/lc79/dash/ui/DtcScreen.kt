@@ -55,7 +55,7 @@ private fun CodeList(title: String, hint: String, codes: List<Dtc>?) {
     }
 }
 
-/** Reads the check-engine status and fault codes from the engine ECU, and clears them (two taps, only when stopped). */
+/** Reads the check-engine status and fault codes from the engine ECU, and clears them (two taps). */
 @Composable
 fun DtcScreen(s: DtcState, a: DtcActions, modules: za.lc79.dash.data.ModuleScan = za.lc79.dash.data.ModuleScan(), onClose: () -> kotlin.Unit) {
     BoxWithConstraints(Modifier.fillMaxSize().screenBg()) {

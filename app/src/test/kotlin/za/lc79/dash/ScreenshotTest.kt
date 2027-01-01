@@ -9,6 +9,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performTouchInput
 import java.io.File
 import androidx.compose.ui.test.performClick
@@ -128,8 +129,8 @@ class ScreenshotTest {
         val log = za.lc79.dash.wifi.EventLog(clock = { 1_700_000_000_000L })
         listOf(
             "Wi-Fi supervisor started: UNISOC TS18, Android 11 (API 30), app targetSdk 28",
-            "config: ssid='Bok iPhone' password=set auto-connect=true keep-awake=true probe=true",
-            "CONNECTED to 'Bok iPhone' bssid=8a:4b:aa:12:34:56 signal=-52 dBm 2437 MHz link=72 Mbps",
+            "config: ssid='My iPhone' password=set auto-connect=true keep-awake=true probe=true",
+            "CONNECTED to 'My iPhone' bssid=8a:4b:aa:12:34:56 signal=-52 dBm 2437 MHz link=72 Mbps",
             "signal -61 dBm",
             "supplicant: DISCONNECTED",
             "network LOST",
@@ -138,19 +139,19 @@ class ScreenshotTest {
             "connect (auto): enableNetwork(7)=true reconnect()=true",
             "scan: 15 networks, hotspot VISIBLE (-55 dBm 2437 MHz 8a:4b:aa:12:34:56)",
             "supplicant: ASSOCIATED",
-            "CONNECTED to 'Bok iPhone' bssid=8a:4b:aa:12:34:56 signal=-54 dBm 2437 MHz link=72 Mbps (was down 47s)",
+            "CONNECTED to 'My iPhone' bssid=8a:4b:aa:12:34:56 signal=-54 dBm 2437 MHz link=72 Mbps (was down 47s)",
         ).forEach(log::add)
         val ui = za.lc79.dash.wifi.WifiUi(
-            phase = za.lc79.dash.wifi.WifiPhase.CONNECTED, ssid = "Bok iPhone", rssi = -54, freqMhz = 2437, linkMbps = 72,
+            phase = za.lc79.dash.wifi.WifiPhase.CONNECTED, ssid = "My iPhone", rssi = -54, freqMhz = 2437, linkMbps = 72,
             ip = "172.20.10.4", internetOk = true, connectedSinceMs = android.os.SystemClock.elapsedRealtime() - 312_000, drops = 1,
             lastCause = "hotspot is NOT advertising: the phone's hotspot went to sleep or was turned off (open Personal Hotspot on the phone)",
         )
         rule.mainClock.autoAdvance = false
         val nearby = listOf(
-            za.lc79.dash.wifi.NearbyNet("Bok iPhone", -48, 2462), za.lc79.dash.wifi.NearbyNet("HomeNet", -60, 5200),
+            za.lc79.dash.wifi.NearbyNet("My iPhone", -48, 2462), za.lc79.dash.wifi.NearbyNet("HomeNet", -60, 5200),
             za.lc79.dash.wifi.NearbyNet("Workshop-2G", -72, 2437), za.lc79.dash.wifi.NearbyNet("Neighbour", -85, 2412),
         )
-        rule.setContent { za.lc79.dash.ui.WifiScreen(ui, za.lc79.dash.wifi.WifiConfig(listOf(za.lc79.dash.wifi.WifiNet("Bok iPhone", "secret123"), za.lc79.dash.wifi.WifiNet("HomeNet", "x"))), log, za.lc79.dash.ui.WifiActions(), nearby, pickerOpen = true) {} }
+        rule.setContent { za.lc79.dash.ui.WifiScreen(ui, za.lc79.dash.wifi.WifiConfig(listOf(za.lc79.dash.wifi.WifiNet("My iPhone", "secret123"), za.lc79.dash.wifi.WifiNet("HomeNet", "x"))), log, za.lc79.dash.ui.WifiActions(), nearby, pickerOpen = true) {} }
         rule.mainClock.advanceTimeBy(500)
         val v = rule.activity.window.decorView
         v.measure(View.MeasureSpec.makeMeasureSpec(1024, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
@@ -426,13 +427,13 @@ class ScreenshotTest {
 
     @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
     fun phones1024() {
-        val a = za.lc79.dash.phone.Phone("AA:01", "Bok iPhone 11", "Bok iPhone"); val b = za.lc79.dash.phone.Phone("AA:02", "Work phone")
+        val a = za.lc79.dash.phone.Phone("AA:01", "My iPhone 11", "My iPhone"); val b = za.lc79.dash.phone.Phone("AA:02", "Work phone")
         val log = za.lc79.dash.wifi.EventLog(clock = { 1_700_000_000_000L })
-        listOf("phone link: CONNECTED", "connected phone: Bok iPhone 11", "disconnect: hotspot 'Bok iPhone' is hidden: reconnecting Bok iPhone 11 so its automation turns it on (1 of 3)", "connect (auto): Bok iPhone 11").forEach(log::add)
+        listOf("phone link: CONNECTED", "connected phone: My iPhone 11", "disconnect: hotspot 'My iPhone' is hidden: reconnecting My iPhone 11 so its automation turns it on (1 of 3)", "connect (auto): My iPhone 11").forEach(log::add)
         renderContent("phones-1024x600") {
             za.lc79.dash.ui.PhoneScreen(
                 za.lc79.dash.phone.PhoneUi(true, "", za.lc79.dash.phone.PhoneLink.CONNECTED, a, false, listOf(a, b, za.lc79.dash.phone.Phone("AA:03", "Tablet"))),
-                za.lc79.dash.phone.PhoneConfig(listOf(a, b)), listOf("Bok iPhone", "HomeNet"), log, za.lc79.dash.ui.PhoneActions(),
+                za.lc79.dash.phone.PhoneConfig(listOf(a, b)), listOf("My iPhone", "HomeNet"), log, za.lc79.dash.ui.PhoneActions(),
             ) {}
         }
     }
@@ -542,4 +543,65 @@ class ScreenshotTest {
 
     @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
     fun exportScreen1024() = renderContent("export-1024x600") { za.lc79.dash.ui.ExportScreen(za.lc79.dash.media.ExportUi(exportItems()), za.lc79.dash.ui.ExportActions()) {} }
+
+    private fun settings(state: androidx.compose.runtime.MutableState<za.lc79.dash.settings.AppSettings>) = rule.setContent {
+        za.lc79.dash.ui.SettingsScreen(state.value, night = true, canWriteSettings = true, a = za.lc79.dash.ui.SettingsActions(onEdit = { f -> state.value = f(state.value) }), onFuelCal = {}, onGearCal = {}, onWifi = {}) {}
+    }
+
+    private fun shown(text: String) = rule.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
+
+    @Test @Config(qualifiers = "w1024dp-h3000dp-port-mdpi", sdk = [34])   // tall enough to need no scrolling
+    fun fiveTapsOnTheVersionShowTheDebugTools() {
+        val st = androidx.compose.runtime.mutableStateOf(za.lc79.dash.settings.AppSettings())
+        settings(st)
+        fun tapVersion(n: Int) = repeat(n) { rule.onNode(hasText("no warranty", substring = true)).performClick(); rule.mainClock.advanceTimeBy(200) }
+        fun debug() = rule.runOnIdle { st.value.debug }
+        for (t in listOf("Debug", "Hide debug", "GitHub repo", "Token")) org.junit.Assert.assertFalse(t, rule.onAllNodes(hasText(t)).fetchSemanticsNodes().isNotEmpty())
+        rule.mainClock.autoAdvance = false
+        tapVersion(4); org.junit.Assert.assertFalse(debug())
+        rule.mainClock.advanceTimeBy(2_500)                       // a pause starts the count again
+        tapVersion(4); org.junit.Assert.assertFalse(debug())
+        tapVersion(1); org.junit.Assert.assertTrue(debug())
+        rule.mainClock.autoAdvance = true; rule.waitForIdle()
+        for (t in listOf("▸ Debug", "GitHub repo", "Token")) org.junit.Assert.assertTrue(t, shown(t))
+        rule.onNode(hasText("Hide debug")).performClick()
+        org.junit.Assert.assertFalse(debug()); org.junit.Assert.assertFalse(shown("GitHub repo"))
+    }
+
+    private fun dash(debug: Boolean) {
+        val log = za.lc79.dash.wifi.EventLog(clock = { 0L })
+        rule.setContent {
+            DashboardScreen(normal(), BtStatus(BtState.ON), hist, log = za.lc79.dash.data.ObdLog(), wifiLog = log, phoneLog = log, navLog = log, settings = za.lc79.dash.settings.AppSettings(debug = debug))
+        }
+    }
+
+    private fun tap(text: String) { rule.onAllNodes(hasText(text))[0].performClick(); rule.waitForIdle() }
+    private fun holdLogo() { rule.onNode(androidx.compose.ui.test.hasContentDescription("Toyota Land Cruiser")).performTouchInput { longClick() }; rule.waitForIdle() }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun logsAreHiddenWithoutDebug() {
+        dash(false)
+        holdLogo(); org.junit.Assert.assertTrue("a long press is just a tap: settings", shown("Text size")); tap("Close")
+        tap("OBD"); org.junit.Assert.assertTrue("fault codes", shown("Clear codes")); tap("Close")
+        tap("Shunt"); org.junit.Assert.assertTrue("settings", shown("Text size")); tap("Close")
+        tap("Wi-Fi"); org.junit.Assert.assertTrue(shown("Connect now")); org.junit.Assert.assertFalse(shown("Export")); tap("Close")
+        tap("Destinations"); org.junit.Assert.assertTrue(shown("Folders")); org.junit.Assert.assertFalse(rule.onAllNodes(hasText("Log")).fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun logsOpenWithDebug() {
+        dash(true)
+        holdLogo(); org.junit.Assert.assertTrue(shown("Scan 21")); tap("Close")
+        tap("OBD"); org.junit.Assert.assertTrue(shown("Scan 21")); tap("Close")
+        tap("Wi-Fi"); org.junit.Assert.assertTrue(shown("Export")); tap("Close")
+        tap("Destinations"); tap("Log"); org.junit.Assert.assertTrue(shown("Google Maps navigation"))
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h2700dp-land-mdpi", sdk = [34])
+    fun settingsDebugTall() {
+        val st = androidx.compose.runtime.mutableStateOf(za.lc79.dash.settings.AppSettings(debug = true))
+        renderContent("settings-debug-1024x2700", 1024, 2700) {
+            za.lc79.dash.ui.SettingsScreen(st.value, night = true, canWriteSettings = true, a = za.lc79.dash.ui.SettingsActions(), onFuelCal = {}, onGearCal = {}, onWifi = {}) {}
+        }
+    }
 }
