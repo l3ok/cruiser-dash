@@ -36,6 +36,7 @@ class StreamPlayer(private val app: Context, private val scope: CoroutineScope, 
     private var session: MediaSession? = null
     private var candidates: List<String> = emptyList()
     private var tried = 0
+    private var lookup: kotlinx.coroutines.Job? = null
 
     private fun ensure(): ExoPlayer = player ?: run {
         val http = DefaultHttpDataSource.Factory().setUserAgent("CruiserDash").setAllowCrossProtocolRedirects(true)
@@ -79,17 +80,25 @@ class StreamPlayer(private val app: Context, private val scope: CoroutineScope, 
         _ui.value = StreamUi(station = st, loading = true)
         onPlaying()
         scope.launch { if (ImageCache.load(st.image) != null) main.post { publish() } }
-        scope.launch {
-            val urls = try { TuneIn.resolve(st.id) } catch (e: Exception) {
+        lookup?.cancel()
+        lookup = scope.launch {
+            val urls = try { TuneIn.resolve(st.id) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
                 _ui.value = StreamUi(station = st, error = "Could not reach TuneIn (${e.message}). Is the hotspot on?"); main.post { publish() }; return@launch
             }
             if (urls.isEmpty()) { _ui.value = StreamUi(station = st, error = "TuneIn has no stream for this station."); main.post { publish() }; return@launch }
-            main.post { candidates = urls; tried = 1; start(urls[0]); publish() }
+            main.post { if (lookup?.isCancelled == true) return@post; candidates = urls; tried = 1; start(urls[0]); publish() }
         }
     }
 
-    fun resume() { player?.let { it.playWhenReady = true; onPlaying() } }
-    fun pause() { player?.playWhenReady = false }
+    fun resume() {
+        val p = player
+        if (p != null && p.mediaItemCount > 0) { p.playWhenReady = true; onPlaying() } else _ui.value.station?.let { play(it) }
+    }
+    /** Also stops a station that is still being looked up, so that it cannot start over the source chosen after it. */
+    fun pause() {
+        if (lookup?.isActive == true) { lookup?.cancel(); _ui.value = _ui.value.copy(loading = false); publish() }
+        player?.playWhenReady = false
+    }
     fun stop() {
         player?.stop(); player?.clearMediaItems()
         _ui.value = StreamUi(station = _ui.value.station); publish()

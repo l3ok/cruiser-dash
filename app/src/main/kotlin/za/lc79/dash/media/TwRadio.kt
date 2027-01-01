@@ -33,7 +33,8 @@ data class TwUi(
  * Messages from the tuner (what / arg1 / arg2 / obj): 1025 = status (arg1 0 flags (64 = sweeping), 1 band, 2 frequency,
  * 3 signal, 4 current preset), 1028 = RDS (obj = station name, sometimes garbled), 1026 = one stored preset (arg1 low byte slot, arg2 frequency, obj name).
  * Commands (write): 1025,1,x seek and 1025,2,x step (x: 0 = up, 1 = down); 1025,5,band; 1025,0,0 auto-store search; 1026,255,freq tune;
- * 1026,slot,band recall a preset; 40448,1 + 40465,192,1 take the tuner/audio, 40465,192,128 give it back.
+ * 1026,slot,band recall a preset; 40448,1 + 40465,192,1 take the tuner/audio, 40465,192,129 (source 1 + 128) give it back.
+ * 769 = the audio source now in use (arg1; 1 = this tuner): any other player that starts takes the source away.
  */
 class TwRadio(private val scope: CoroutineScope, private val kv: KeyValues, private val fake: ((Int, Int, Int) -> Unit)? = null) {
     private val main = Handler(Looper.getMainLooper(), Handler.Callback { handle(it.what, it.arg1, it.arg2, it.obj); true })
@@ -47,6 +48,9 @@ class TwRadio(private val scope: CoroutineScope, private val kv: KeyValues, priv
     private val presets = arrayOfNulls<TwStation>(18)
     private var scanJob: Job? = null
     private var audioOn = false
+    /** The driver chose the radio and nothing else has been chosen since. */
+    @Volatile private var wanted = false
+    private var claimJob: Job? = null
 
     private fun load(): List<TwStation> = kv.get("twfound").orEmpty().lines().mapNotNull {
         val p = it.split("|"); val f = p.getOrNull(0)?.toIntOrNull() ?: return@mapNotNull null
@@ -89,22 +93,30 @@ class TwRadio(private val scope: CoroutineScope, private val kv: KeyValues, priv
         scanJob?.cancel()
         val u = util ?: return
         try {
-            if (audioOn) w3(40465, 192, 128)
+            if (audioOn) w3(40465, 192, SOURCE + 128)
             u.javaClass.getMethod("removeHandler", String::class.java).invoke(u, "CruiserDash")
         } catch (_: Throwable) {}
         audioOn = false
         util = null
     }
 
-    private fun w2(a: Int, b: Int) { try { w2?.invoke(util, a, b) } catch (_: Throwable) {} }
+    private fun w2(a: Int, b: Int) { if (fake != null) { fake.invoke(a, b, 0); return }; try { w2?.invoke(util, a, b) } catch (_: Throwable) {} }
     private fun w3(a: Int, b: Int, c: Int) { if (fake != null) { fake.invoke(a, b, c); return }; try { w3?.invoke(util, a, b, c) } catch (_: Throwable) {} }
 
     /** Takes over the tuner and its audio, the way the factory app does when it comes to the front. */
     private fun audio(): Boolean {
         if (fake == null && util == null && open() != null) return false
-        if (!audioOn) { w2(40448, 1); w3(40465, 192, 1); audioOn = true; _ui.value = _ui.value.copy(audioOn = true) }
+        wanted = true
+        if (!audioOn) claim()
         return true
     }
+
+    private fun claim() { note("claim the audio"); w2(40448, 1); w3(40465, 192, SOURCE); setAudio(true) }
+
+    private fun setAudio(on: Boolean) { audioOn = on; edit { it.copy(audioOn = on) } }
+
+    /** Another player is taking over: the audio has to be claimed again next time. */
+    fun yielded() { wanted = false; claimJob?.cancel(); setAudio(false) }
 
     // ------------------------------------------------------------------------------------ commands
     fun seek(next: Boolean) { if (!audio()) return; w3(1025, 1, if (next) 0 else 1) }
@@ -113,9 +125,19 @@ class TwRadio(private val scope: CoroutineScope, private val kv: KeyValues, priv
     fun tune(freq: Int) { if (!audio()) return; w3(1026, 255, freq) }
     fun preset(slot: Int) { if (!audio()) return; w3(1026, slot, _ui.value.band) }
     fun autoStore() { if (!audio()) return; w3(1025, 0, 0) }
-    fun off() { w3(40465, 192, 128); audioOn = false; _ui.value = _ui.value.copy(audioOn = false) }
-    /** Back to the last station (used by the RADIO source button). */
-    fun resume() { if (!audio()) return; val f = _ui.value.freq.takeIf { it > 0 } ?: kv.get("twlast")?.toIntOrNull() ?: 0; if (f > 0) tune(f) }
+    fun off() { w3(40465, 192, SOURCE + 128); yielded() }
+    /**
+     * Back to the last station (used by the RADIO source button). Always claims the audio, also when it seems to be ours,
+     * and checks twice that it stayed ours: the player that was just paused can still hold on to it for a moment.
+     */
+    fun resume() {
+        if (fake == null && util == null && open() != null) return
+        wanted = true; claim()
+        val f = _ui.value.freq.takeIf { it > 0 } ?: kv.get("twlast")?.toIntOrNull() ?: 0
+        if (f > 0) tune(f)
+        claimJob?.cancel()
+        claimJob = scope.launch { for (ms in listOf(800L, 1700L)) { delay(ms); if (wanted && !audioOn) claim() } }
+    }
 
     @Synchronized private fun edit(f: (TwUi) -> TwUi) { _ui.value = f(_ui.value) }
 
@@ -176,6 +198,7 @@ class TwRadio(private val scope: CoroutineScope, private val kv: KeyValues, priv
         note("rx what=$what a1=$a1 a2=$a2 obj=${(obj as? String)?.let { "\"$it\"" } ?: obj}")
         var u = _ui.value.copy(msgs = _ui.value.msgs + 1)
         when (what) {
+            769 -> { audioOn = a1 == SOURCE; u = u.copy(audioOn = audioOn) }
             1025 -> u = when (a1) {
                 0 -> { flags = a2; u.copy(searching = flags and 128 != 0) }
                 1 -> u.copy(band = a2)
@@ -198,6 +221,8 @@ class TwRadio(private val scope: CoroutineScope, private val kv: KeyValues, priv
         }
         _ui.value = u
     }
+
+    private companion object { const val SOURCE = 1 }
 }
 
 /** True when a seek stopped where the scan has been: at a known station, or having turned back past the end of the band. */

@@ -26,7 +26,7 @@ data class RadioUi(val tunerPkg: String? = null, val report: String = "", val me
 class MediaCenter(private val app: Context, private val scope: CoroutineScope, private val kv: KeyValues, private val tuneKv: KeyValues, spKv: KeyValues, private val uploadReport: suspend (String) -> Unit = {}, private val uploadFile: suspend (String, ByteArray) -> String? = { _, _ -> null }) {
     private var tunerPkg: String? = null
     val hub = MediaHub(app, { pkg -> classify(pkg) })
-    val stream = StreamPlayer(app, scope, onPlaying = { hub.preferPkg = app.packageName; scope.launch { hub.pauseOthers(app.packageName) } })
+    val stream = StreamPlayer(app, scope, onPlaying = { tw.yielded(); hub.preferPkg = app.packageName; scope.launch { hub.pauseOthers(app.packageName) } })
     val spotify = SpotifyApi(app, spKv) { kv.get("spDevice") }
     val tw = TwRadio(scope, kv)
     private var twStarted = false
@@ -76,7 +76,7 @@ class MediaCenter(private val app: Context, private val scope: CoroutineScope, p
                 if (stream.ui.value.station == null) stream.play(st) else if (!stream.isPlaying) stream.resume()
             }
             MediaSrc.SPOTIFY -> {
-                stream.pause(); hub.pauseOthers(SpotifyApi.PKG)
+                tw.yielded(); stream.pause(); hub.pauseOthers(SpotifyApi.PKG)
                 if (spotify.loggedIn) scope.launch { runCatching { spotify.play(null) }.onFailure { setSp(message = it.message.orEmpty()) } }
                 else if (!spotify.launchApp()) return "Spotify is not installed on this radio"
             }
@@ -93,7 +93,9 @@ class MediaCenter(private val app: Context, private val scope: CoroutineScope, p
     /** The RADIO tab is showing / hidden: connect to (or release) the head unit's FM tuner. */
     fun radioShown(shown: Boolean) {
         // stays connected after the tab closes: the main-page strip keeps steering the tuner
-        if (shown) { val err = tw.open(); if (err == null) { stream.pause(); hub.pauseOthers(null) } }
+        if (!shown || tw.open() != null) return
+        // Something else is playing: hand over to the radio instead of only silencing it.
+        if (stream.isPlaying || stream.ui.value.loading || hub.now.value.playing) switchTo(MediaSrc.RADIO)
     }
 
     fun openRadioApp(): Boolean {
@@ -256,7 +258,7 @@ class MediaCenter(private val app: Context, private val scope: CoroutineScope, p
 
     fun spPlay(item: SpItem) {
         _selected.value = MediaSrc.SPOTIFY; kv.put("source", MediaSrc.SPOTIFY.name)
-        stream.pause(); hub.pauseOthers(SpotifyApi.PKG)
+        tw.yielded(); stream.pause(); hub.pauseOthers(SpotifyApi.PKG)
         setSp(true, "Starting ${item.name}…") { it.copy(playlistUri = if (item.kind == "playlist") item.uri else "", playlistName = if (item.kind == "playlist") item.name else "", playlistTracks = emptyList()) }
         scope.launch {
             try {
@@ -271,7 +273,7 @@ class MediaCenter(private val app: Context, private val scope: CoroutineScope, p
         val ctx = _sp.value.playlistUri
         if (ctx.isBlank()) { spPlay(track); return }
         _selected.value = MediaSrc.SPOTIFY; kv.put("source", MediaSrc.SPOTIFY.name)
-        stream.pause(); hub.pauseOthers(SpotifyApi.PKG)
+        tw.yielded(); stream.pause(); hub.pauseOthers(SpotifyApi.PKG)
         setSp(true, "Starting ${track.name}…")
         scope.launch {
             try { val d = spotify.playOffset(ctx, track.uri); setSp(false, "Playing on $d") }
@@ -282,7 +284,7 @@ class MediaCenter(private val app: Context, private val scope: CoroutineScope, p
     /** Starts a "radio" based on [item]: that song, then its artist's other top tracks. */
     fun spRadio(item: SpItem) {
         _selected.value = MediaSrc.SPOTIFY; kv.put("source", MediaSrc.SPOTIFY.name)
-        stream.pause(); hub.pauseOthers(SpotifyApi.PKG)
+        tw.yielded(); stream.pause(); hub.pauseOthers(SpotifyApi.PKG)
         setSp(true, "Starting radio on ${item.name}…") { it.copy(playlistUri = "", playlistName = "", playlistTracks = emptyList()) }
         scope.launch {
             try { val d = spotify.startRadio(item); setSp(false, "Radio playing on $d") }

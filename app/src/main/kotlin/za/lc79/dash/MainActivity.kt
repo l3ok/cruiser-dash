@@ -278,6 +278,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         AutoStart.shown(this)
+        RearCamera.hideClose()
         vm.auth.refresh()
         vm.rebindNavSoft()
         canWrite.value = android.provider.Settings.System.canWrite(this)

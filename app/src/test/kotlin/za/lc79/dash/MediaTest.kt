@@ -194,4 +194,38 @@ class MediaTest {
         tw.seek(true); tw.seek(false); tw.step(true); tw.step(false)
         assertEquals(listOf(Triple(1025, 1, 0), Triple(1025, 1, 1), Triple(1025, 2, 0), Triple(1025, 2, 1)), sent.filter { it.first == 1025 })
     }
+
+    /** The radio's audio commands, in the order they were sent. */
+    private fun claims(sent: List<Triple<Int, Int, Int>>) = sent.filter { it.first == 40465 }.map { it.third }
+
+    @Test fun radioTakesTheAudioBackAfterAnotherPlayer() {
+        val sent = ArrayList<Triple<Int, Int, Int>>()
+        val kv = object : za.lc79.dash.wifi.KeyValues { override fun get(key: String): String? = null; override fun put(key: String, value: String) {} }
+        val scope = kotlinx.coroutines.test.TestScope()
+        val tw = za.lc79.dash.media.TwRadio(scope, kv) { a, b, c -> sent += Triple(a, b, c) }
+        tw.handle(1025, 2, 9470, null)
+        tw.resume(); tw.handle(769, 1, 0, null); scope.testScheduler.advanceUntilIdle()
+        assertEquals(listOf(1), claims(sent)); assertTrue(tw.ui.value.audioOn)
+
+        tw.handle(769, 3, 0, null)                              // the radio reports that another player has the audio
+        assertFalse("shows as not playing", tw.ui.value.audioOn)
+        sent.clear(); tw.tune(9470)
+        assertEquals("a station tap claims it again", listOf(1), claims(sent))
+
+        sent.clear(); tw.resume()                               // claimed even when it still looks like ours
+        assertEquals(listOf(1), claims(sent)); assertTrue(Triple(1026, 255, 9470) in sent)
+        tw.handle(769, 3, 0, null); scope.testScheduler.advanceTimeBy(900)
+        assertEquals("claimed again when the old player held on to it", listOf(1, 1), claims(sent))
+    }
+
+    @Test fun radioStaysQuietOnceAnotherSourceIsChosen() {
+        val sent = ArrayList<Triple<Int, Int, Int>>()
+        val kv = object : za.lc79.dash.wifi.KeyValues { override fun get(key: String): String? = null; override fun put(key: String, value: String) {} }
+        val scope = kotlinx.coroutines.test.TestScope()
+        val tw = za.lc79.dash.media.TwRadio(scope, kv) { a, b, c -> sent += Triple(a, b, c) }
+        tw.resume(); tw.yielded(); tw.handle(769, 3, 0, null); scope.testScheduler.advanceUntilIdle()
+        assertEquals(listOf(1), claims(sent)); assertFalse(tw.ui.value.audioOn)
+        tw.resume(); tw.off(); scope.testScheduler.advanceUntilIdle()
+        assertEquals("released as the factory app does", listOf(1, 1, 129), claims(sent)); assertFalse(tw.ui.value.audioOn)
+    }
 }

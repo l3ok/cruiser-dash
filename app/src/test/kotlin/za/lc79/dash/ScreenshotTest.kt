@@ -1,5 +1,6 @@
 package za.lc79.dash
 
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.foundation.layout.fillMaxSize
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -378,6 +379,56 @@ class ScreenshotTest {
         val found = listOf(za.lc79.dash.media.TwStation(8870, "KFM 94.5"), za.lc79.dash.media.TwStation(9470, "947"), za.lc79.dash.media.TwStation(9990, "JACARANDA"), za.lc79.dash.media.TwStation(10230, "5FM"))
         val tw = za.lc79.dash.media.TwUi(available = true, status = "Tuner connected.", band = 0, freq = 9470, ps = "947", signal = 7, found = found, scanNote = "Scan done: 4 stations", msgs = 42)
         render("media-radio-1024x600", 1024, 600) { DashboardScreen(normal(), BtStatus(BtState.ON), hist, mediaSelected = za.lc79.dash.media.MediaSrc.RADIO, twUi = tw, startScreen = 10) }
+    }
+
+    private val fm = za.lc79.dash.media.TwUi(available = true, freq = 9470, ps = "947", signal = 7, audioOn = true,
+        found = listOf(8870 to "KFM 94.5", 9470 to "947", 9990 to "JACARANDA", 10230 to "5FM", 10460 to "", 10530 to "SAfm").map { za.lc79.dash.media.TwStation(it.first, it.second) })
+
+    private var tuned = 0
+    private val tuneActions = za.lc79.dash.ui.MediaActions(onTwTune = { tuned = it })
+
+    @androidx.compose.runtime.Composable
+    private fun FmStrip() = DashboardScreen(normal(), BtStatus(BtState.ON), hist, navAccess = true, places = demoPlaces, mediaSelected = za.lc79.dash.media.MediaSrc.RADIO, twUi = fm, mediaActions = tuneActions)
+
+    /** NOW PLAYING with the radio chosen and Spotify still listed, as it is after switching over from it. */
+    @androidx.compose.runtime.Composable
+    private fun FmNow(other: Boolean = false) = za.lc79.dash.ui.MediaScreen(playing.copy(playing = other), za.lc79.dash.media.MediaSrc.RADIO, za.lc79.dash.media.TuneInUi(), za.lc79.dash.media.StreamUi(),
+        za.lc79.dash.media.SpotifyUi(), za.lc79.dash.media.RadioUi(), tuneActions, fm.copy(audioOn = !other), forceNow = true) {}
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun mediaStations1024() = renderContent("media-stations-1024x600") { FmStrip() }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun mediaNowFm1024() = renderContent("media-now-fm-1024x600") { FmNow() }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun stationsOnTheMainScreenScrollSideways() {
+        rule.setContent { FmStrip() }
+        fun left(t: String) = rule.onNode(hasText(t)).fetchSemanticsNode().positionInRoot.x
+        val right = rule.onNode(androidx.compose.ui.test.hasTestTag("picks")).fetchSemanticsNode().boundsInRoot.right
+        org.junit.Assert.assertTrue("more stations are off to the right", left("SAfm") > right)
+        rule.mainClock.autoAdvance = false
+        rule.onNode(androidx.compose.ui.test.hasTestTag("picks")).performTouchInput { swipeLeft() }
+        rule.mainClock.advanceTimeBy(3_000)
+        org.junit.Assert.assertTrue("scrolled into view", left("SAfm") < right)
+        rule.onNode(hasText("SAfm")).performClick(); rule.mainClock.advanceTimeBy(200)
+        org.junit.Assert.assertEquals(10530, tuned)
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun nowPlayingShowsTheRadio() {
+        rule.setContent { FmNow() }
+        org.junit.Assert.assertTrue(shown("FM1 · 94.7 MHz")); org.junit.Assert.assertTrue(shown("signal 7"))
+        rule.onNode(hasText("JACARANDA")).performClick()
+        rule.runOnIdle { org.junit.Assert.assertEquals(9990, tuned) }
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun nowPlayingShowsTheOtherPlayerWhenItPlays() {
+        rule.mainClock.autoAdvance = false                        // the song position ticks for ever
+        rule.setContent { FmNow(other = true) }
+        rule.mainClock.advanceTimeBy(500)
+        org.junit.Assert.assertFalse(shown("FM1 · 94.7 MHz"))
     }
 
     @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
