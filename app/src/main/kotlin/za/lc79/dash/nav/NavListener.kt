@@ -31,6 +31,7 @@ class NavListener : NotificationListenerService() {
             za.lc79.dash.util.StartupJournal.note(this, "service was NOT running; starting it from the notification listener")
             try { androidx.core.content.ContextCompat.startForegroundService(this, android.content.Intent(this, za.lc79.dash.DashService::class.java)) }
             catch (e: Exception) { za.lc79.dash.util.StartupJournal.note(this, "! could not start the service from the listener: ${e.message}") }
+            za.lc79.dash.AutoStart.wake(this, "restarted by the notification listener")
         }
         try {
             val all = activeNotifications ?: emptyArray()

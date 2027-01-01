@@ -47,6 +47,23 @@
                 <data android:scheme="cruiserdash" android:host="callback" />
             </intent-filter>
         </activity>
+        <!-- Optional home app, off until switched on in Settings: Android starts the home app even after the radio force-stopped it. -->
+        <activity
+            android:name=".HomeActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:label="Cruiser Dash"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:resumeWhilePausing="true"
+            android:screenOrientation="sensorLandscape">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
         <service android:name=".DashService" android:exported="false" />
 
         <!-- Hands the downloaded update APK to the system installer. -->

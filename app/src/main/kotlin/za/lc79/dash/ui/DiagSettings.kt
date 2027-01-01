@@ -80,6 +80,28 @@ fun BackgroundCard(a: DiagActions) {
                 }
                 if (msg.isNotEmpty()) Label(msg, size = 12f, color = C.Ok)
             }
+            val auto = za.lc79.dash.AutoStart
+            val home = remember(tick) { auto.homeEnabled(ctx) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Toggle("START WITH THE RADIO (HOME APP)", home) { on ->
+                    auto.setHomeEnabled(ctx, on); tick++
+                    try { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_HOME_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    catch (e: Exception) { msg = if (on) "Press Home, choose Cruiser Dash, then ALWAYS." else "Press Home and choose your launcher." }
+                }
+                if (home) {
+                    Spacer(Modifier.width(scaledDp(8f)))
+                    val others = remember(tick) { auto.launchers(ctx) }
+                    val cur = remember(tick) { auto.launcher(ctx) }
+                    val name = cur?.let { try { ctx.packageManager.getActivityInfo(it, 0).loadLabel(ctx.packageManager).toString() } catch (_: Exception) { it.packageName } } ?: "CRUISER DASH"
+                    Button("HOME BUTTON OPENS: $name") {
+                        auto.setLauncher(ctx, others.getOrNull(others.indexOf(cur) + 1)); tick++
+                    }
+                }
+            }
+            Label(
+                "This radio stops apps when the ignition goes off. Switch this on and choose Cruiser Dash as the home app, and Android opens the dashboard at start. Home then shows the dashboard, and Home again your apps (or pick another launcher for the Home button).",
+                size = 12f,
+            )
         }
     }
 }

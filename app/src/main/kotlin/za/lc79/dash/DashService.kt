@@ -22,7 +22,8 @@ class DashService : Service() {
     private val journalReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(c: android.content.Context, i: Intent) {
             za.lc79.dash.util.StartupJournal.note(c, "event ${i.action}")
-            if (i.action == ACC_ON) (application as DashApp).graph.nudge("ignition on")
+            if (i.action == ACC_OFF) AutoStart.ignitionOff(c)
+            if (i.action == ACC_ON) { (application as DashApp).graph.nudge("ignition on"); AutoStart.wake(c, "ignition on", ignitionOn = true) }
         }
     }
 

@@ -46,6 +46,7 @@ class KeepAliveReceiver : BroadcastReceiver() {
         } else if (slept) {
             try { (c.applicationContext as DashApp).graph.nudge("woke from sleep") } catch (_: Exception) { }
         }
+        if (!running || slept) AutoStart.wake(c, if (slept) "woke from sleep" else "restarted by the alarm")
         KeepAlive.arm(c)
     }
 }

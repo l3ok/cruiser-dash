@@ -20,6 +20,7 @@ class Watchdog : JobService() {
             StartupJournal.note(this, "watchdog: service was NOT running; starting it")
             try { ContextCompat.startForegroundService(this, Intent(this, DashService::class.java)) }
             catch (e: Exception) { StartupJournal.note(this, "! watchdog could not start the service: ${e.message}") }
+            AutoStart.wake(this, "restarted by the watchdog")
         }
         return false
     }
