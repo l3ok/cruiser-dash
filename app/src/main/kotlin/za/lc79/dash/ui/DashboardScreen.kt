@@ -126,6 +126,7 @@ fun DashboardScreen(
     onVolumeShown: () -> kotlin.Unit = {},
     volumeOpen: Boolean = false,
     graphsOpen: Set<Graph> = emptySet(),
+    onCamera: (() -> kotlin.Unit)? = null,
 ) {
     var graphs by remember { mutableStateOf(graphsOpen) }           // tiles that show their last two minutes; kept here so other screens do not reset it
     val onGraph: (Graph) -> kotlin.Unit = { graphs = if (it in graphs) graphs - it else graphs + it }
@@ -188,7 +189,7 @@ fun DashboardScreen(
                 Modifier.fillMaxSize().padding(scaledDp(12f)),
                 verticalArrangement = Arrangement.spacedBy(gap),
             ) {
-                TopStrip(state, bt, trip, wifi, phone, onOpenLog = if (settings.debug && log != null) ({ screen = 1 }) else null, onOpenWifi = { screen = 3 }, onOpenPhones = { screen = 11 }, onOpenSettings = { screen = 4 }, onToggleTrip = { fuelActions.onTrip(!trip.on) }, updateAvailable = update.available, onOpenFaults = { screen = 9 })
+                TopStrip(state, bt, trip, wifi, phone, onOpenLog = if (settings.debug && log != null) ({ screen = 1 }) else null, onOpenWifi = { screen = 3 }, onOpenPhones = { screen = 11 }, onOpenSettings = { screen = 4 }, onToggleTrip = { fuelActions.onTrip(!trip.on) }, updateAvailable = update.available, onOpenFaults = { screen = 9 }, onCamera = onCamera)
                 StatusBanner(state, bt, onBanner)
                 Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
@@ -238,7 +239,7 @@ private fun VolumeKey(text: String, onClick: () -> kotlin.Unit) {
 }
 
 @Composable
-private fun TopStrip(s: DashboardState, bt: BtStatus, trip: TripStatus, wifi: WifiUi, phone: za.lc79.dash.phone.PhoneUi, onOpenLog: (() -> kotlin.Unit)?, onOpenWifi: () -> kotlin.Unit, onOpenPhones: () -> kotlin.Unit, onOpenSettings: () -> kotlin.Unit, onToggleTrip: () -> kotlin.Unit, updateAvailable: Boolean = false, onOpenFaults: () -> kotlin.Unit = {}) {
+private fun TopStrip(s: DashboardState, bt: BtStatus, trip: TripStatus, wifi: WifiUi, phone: za.lc79.dash.phone.PhoneUi, onOpenLog: (() -> kotlin.Unit)?, onOpenWifi: () -> kotlin.Unit, onOpenPhones: () -> kotlin.Unit, onOpenSettings: () -> kotlin.Unit, onToggleTrip: () -> kotlin.Unit, updateAvailable: Boolean = false, onOpenFaults: () -> kotlin.Unit = {}, onCamera: (() -> kotlin.Unit)? = null) {
     val e = s.engine
     val simLabel = when {
         s.engineLink == LinkState.SIM && s.batteryLink == LinkState.SIM -> "Sim"
@@ -250,7 +251,9 @@ private fun TopStrip(s: DashboardState, bt: BtStatus, trip: TripStatus, wifi: Wi
         Box(
             Modifier.fillMaxHeight().pointerInput(onOpenLog != null) { detectTapGestures(onLongPress = onOpenLog?.let { f -> { _ -> f() } }, onTap = { onOpenSettings() }) },
             contentAlignment = Alignment.Center,
-        ) { Image(painterResource(R.drawable.logo), "Toyota Land Cruiser", Modifier.width(scaledDp(if (trip.on) 200f else 228f))) }
+        ) { Image(painterResource(R.drawable.logo), "Toyota Land Cruiser", Modifier.width(scaledDp(if (trip.on) 200f else 228f)))
+            if (updateAvailable && onCamera != null) UpdateBadge(Modifier.align(Alignment.BottomCenter))
+        }
         Box(Modifier.width(scaledDp(168f)).padding(horizontal = scaledDp(12f)), contentAlignment = Alignment.Center) {
             Reading(U.cfg.dist(e?.speedKmh), U.cfg.speedUnit, 55f)
         }
@@ -292,12 +295,18 @@ private fun TopStrip(s: DashboardState, bt: BtStatus, trip: TripStatus, wifi: Wi
             }
         } else RoundKey("Record trip", onToggleTrip) { Box(Modifier.size(scaledDp(17f)).clip(RoundedCornerShape(50)).background(C.Red)) }
         Spacer(Modifier.width(scaledDp(9f)))
-        Box {
+        // Settings also opens from the logo, so a radio with a camera screen gets the camera here instead.
+        if (onCamera != null) RoundKey("Rear camera", onCamera) { LineIcon(Icon.CAMERA, C.Text, 23f) }
+        else Box {
             RoundKey("Settings", onOpenSettings) { LineIcon(Icon.GEAR, if (updateAvailable) C.Warn else C.Text, 23f) }
-            if (updateAvailable) Box(Modifier.align(Alignment.BottomCenter).clip(RoundedCornerShape(50)).background(C.Warn).padding(horizontal = scaledDp(5f))) { Label("Update", size = 8.5f, color = if (C.day) Color.White else Color.Black) }
+            if (updateAvailable) UpdateBadge(Modifier.align(Alignment.BottomCenter))
         }
     }
 }
+
+@Composable
+private fun UpdateBadge(modifier: Modifier) =
+    Box(modifier.clip(RoundedCornerShape(50)).background(C.Warn).padding(horizontal = scaledDp(5f))) { Label("Update", size = 8.5f, color = if (C.day) Color.White else Color.Black) }
 
 @Composable
 private fun RoundKey(name: String, onClick: () -> kotlin.Unit, content: @Composable () -> kotlin.Unit) {

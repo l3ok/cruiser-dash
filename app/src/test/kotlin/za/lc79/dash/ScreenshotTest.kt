@@ -604,4 +604,21 @@ class ScreenshotTest {
             za.lc79.dash.ui.SettingsScreen(st.value, night = true, canWriteSettings = true, a = za.lc79.dash.ui.SettingsActions(), onFuelCal = {}, onGearCal = {}, onWifi = {}) {}
         }
     }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun cameraReplacesTheSettingsButton() {
+        var opened = 0
+        rule.setContent { DashboardScreen(normal(), BtStatus(BtState.ON), hist, onCamera = { opened++ }) }
+        val d = { t: String -> androidx.compose.ui.test.hasContentDescription(t) }
+        org.junit.Assert.assertEquals(0, rule.onAllNodes(d("Settings")).fetchSemanticsNodes().size)
+        rule.onNode(d("Rear camera")).performClick(); rule.runOnIdle { org.junit.Assert.assertEquals(1, opened) }
+        rule.onNode(d("Toyota Land Cruiser")).performTouchInput { click() }; rule.waitForIdle()
+        org.junit.Assert.assertTrue(shown("Text size"))
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun camera1024() = renderContent("camera-1024x600") {
+        DashboardScreen(normal(), BtStatus(BtState.ON), hist, nav = demoNav, navAccess = true, places = demoPlaces, mediaNow = playing, mediaSelected = za.lc79.dash.media.MediaSrc.SPOTIFY, spotifyUi = lists, phone = batt76,
+            update = za.lc79.dash.update.UpdateUi(available = true), onCamera = {})
+    }
 }

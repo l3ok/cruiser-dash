@@ -357,6 +357,7 @@ fun Segmented(options: List<Triple<String, Boolean, () -> kotlin.Unit>>, modifie
 
 /** Line icons, drawn in a 24 x 24 box. */
 enum class Icon(data: String) {
+    CAMERA("M5 7.5h8.5a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2zM15.5 11l5.5-3v8l-5.5-3"),
     BT("M7 7l10 10-5 4V3l5 4L7 17"),
     OBD("M4 8h16l-2 9H6zM8.5 12h.01M12 12h.01M15.5 12h.01"),
     SHUNT("M5 7h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zM7 7V4.5M17 7V4.5M7 13h3M14 13h3M15.5 11.5v3"),

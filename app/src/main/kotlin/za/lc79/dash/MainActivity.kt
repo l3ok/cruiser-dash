@@ -154,6 +154,7 @@ class MainActivity : ComponentActivity() {
                 speedCal = speedCalUi,
                 mediaNow = mediaNow, mediaSelected = mediaSel, tuneUi = tuneUi, streamUi = streamUi, spotifyUi = spUi, radioUi = radioUi, mediaActions = mediaActions, twUi = twUi,
                 onOpenDevOptions = ::openDeveloperOptions,
+                onCamera = if (hasCamera) ::openCamera else null,
                 volume = volumeUi, onVolume = vm.volume::step, onVolumeShown = vm.volume::refresh,
                 phone = phoneUi, phoneCfg = phoneCfg, phoneLog = vm.phone.log,
                 exportUi = exportUi, exportActions = za.lc79.dash.ui.ExportActions(onLoad = mc::loadExportList, onExport = mc::exportSelected, onStop = mc::stopExport),
@@ -249,6 +250,14 @@ class MainActivity : ComponentActivity() {
             try { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             catch (e2: Exception) { vm.wifi.log.add("! could not open Developer Options or Settings: ${e.message}") }
         }
+    }
+
+    private val hasCamera by lazy { RearCamera.state(this) != RearCamera.State.ABSENT }
+
+    private fun openCamera() {
+        val problem = RearCamera.open(this) ?: return
+        vm.nav.log.add("! rear camera: $problem")
+        android.widget.Toast.makeText(this, problem, android.widget.Toast.LENGTH_LONG).show()
     }
 
     private fun hideSystemBars() {

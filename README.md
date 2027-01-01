@@ -16,6 +16,7 @@ On-device Android dashboard for a 2023 Land Cruiser 79 V8 (1VD-FTV, 5-speed manu
 - **Navigation**: Google Maps turn-by-turn strip (reads the Maps notification), favourites and trips synced from Google Drive folders, arrival pop-up with "route to next waypoint".
 - **Background service** that starts at boot, reconnects Bluetooth / OBD / Victron / Wi-Fi and records data for graphs and averages.
 - **Fault codes:** reads stored, pending and permanent codes with plain-language names, shows a check-engine warning on the dashboard, and clears codes (two taps, only when stopped).
+- **Rear camera** button, on TW/Topway radios that have the factory "stream media" camera screen (switch on *Stream media app* in the radio's factory settings). Other radios show a settings button there; Settings always opens from the logo.
 - Day / night theme, on-device gear and fuel calibration, Wi-Fi hotspot auto-connect.
 
 ## Requirements
@@ -29,7 +30,7 @@ On-device Android dashboard for a 2023 Land Cruiser 79 V8 (1VD-FTV, 5-speed manu
 ## Setup guide
 1. **Install.** Sideload the APK (USB stick or a download on the radio) and open the app once. Allow the Bluetooth / location permission when asked. Then open the radio's Settings and allow *Display over other apps* for the app if you want it to pop up at boot or when you arrive.
 2. **OBD dongle.** Pair the dongle (usually named `OBDII`, PIN 1234 or 0000) in the radio's Bluetooth settings. The app connects to it automatically once Bluetooth is up and the ignition is on.
-3. **2nd battery (Victron).** In VictronConnect open the shunt > Settings > Product info > *Instant readout details*, and note the **MAC address** and **encryption key**. In the app tap the logo (or the gear) and fill in the *2nd battery* card, then **Save**. They are kept only on the device, never in the app file or this repository. A wrong key shows "Shunt key mismatch" on the dashboard.
+3. **2nd battery (Victron).** In VictronConnect open the shunt > Settings > Product info > *Instant readout details*, and note the **MAC address** and **encryption key**. In the app tap the logo and fill in the *2nd battery* card, then **Save**. They are kept only on the device, never in the app file or this repository. A wrong key shows "Shunt key mismatch" on the dashboard.
 4. **Wi-Fi hotspot (optional).** Tap the Wi-Fi icon, then **Pick** your phone's hotspot and enter its password. On an iPhone, open *Settings > Personal Hotspot* once so the radio can see it.
 5. **Google Maps strip (optional).** Install Google Maps on the radio. On the navigation strip tap **Allow** and switch on *Notification access* for "Cruiser Dash navigation". Start a route in Maps; the arrow, distance and ETA appear on the dashboard.
 6. **Favourites and trips from Google Drive (optional).**
@@ -90,7 +91,7 @@ Google only lets an app read Drive if the app is registered, otherwise sign-in f
 ## Releases and updating the app
 Releases are published on GitHub as `vN` with the APK attached, and the app updates itself from them.
 - **Publish** (on the machine that holds the signing key): commit, then `scripts/release.sh 27 "what changed"`. It runs the tests, builds the release APK with version number 27, tags `v27` and creates the GitHub release.
-- **Update** (on the radio): Settings > *Software update*. The app checks by itself every 6 hours and the settings button on the dashboard gets an amber **Update** badge. Tap **Check now**, then **Download**, then **Install**. The first time, Android asks you to allow installs from this app.
+- **Update** (on the radio): Settings > *Software update*. The app checks by itself every 6 hours and the logo (or the settings button) on the dashboard gets an amber **Update** badge. Tap **Check now**, then **Download**, then **Install**. The first time, Android asks you to allow installs from this app.
 - **Private repository:** the radio needs a read-only token to see the releases. In GitHub: *Settings > Developer settings > Personal access tokens > Fine-grained tokens*, repository access **only this repository**, permission **Contents: read-only**. Switch the debug tools on (below) and type it into the *Token* field under *Software update* (it stays on the device). A public repository needs no token.
 - Android only installs an update that is signed with the same key as the installed app, so keep using the same key.
 
