@@ -162,13 +162,14 @@ fun MediaStrip(
                         fmMode -> fmLine(tw)
                         now.active && now.title.isNotBlank() -> now.title
                         now.active -> now.appName
-                        !now.access -> "Allow access to see what is playing"
+                        !now.access -> "No access yet"
                         else -> "Nothing playing"
                     }
                     Text(line1, color = C.Text, fontSize = scaledSp(19f), fontFamily = Cond, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val line2 = when {
                         fmMode -> "Device radio"
                         now.active -> listOf(now.artist, now.appName).filter { it.isNotBlank() }.distinct().joinToString(" · ")
+                        !now.access -> "Tap Allow"
                         else -> "Pick a source below"
                     }
                     Text(line2, color = C.Dim, fontSize = scaledSp(12.6f), fontFamily = Cond, maxLines = 1, overflow = TextOverflow.Ellipsis)
