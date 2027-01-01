@@ -186,7 +186,9 @@ class ScreenshotTest {
     }
 
     @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
-    fun settings1024() = renderContent("settings-1024x600") {
+    fun settings1024() = settings("settings-1024x600")
+
+    private fun settings(name: String) = renderContent(name) {
         za.lc79.dash.ui.SettingsScreen(za.lc79.dash.settings.AppSettings(), night = true, canWriteSettings = false, a = za.lc79.dash.ui.SettingsActions(), onFuelCal = {}, onGearCal = {}, onWifi = {}) {}
     }
 
@@ -449,15 +451,72 @@ class ScreenshotTest {
         val n = normal()
         rule.setContent { DashboardScreen(n, BtStatus(BtState.ON), hist, volume = za.lc79.dash.audio.VolumeUi(14), onVolume = { steps += it }) }
         rule.mainClock.advanceTimeBy(500)
-        fun shown() = rule.onAllNodes(hasText("VOLUME")).fetchSemanticsNodes().isNotEmpty()
+        fun shown() = rule.onAllNodes(hasText("Volume")).fetchSemanticsNodes().isNotEmpty()
         org.junit.Assert.assertFalse(shown())
         rule.onRoot().performTouchInput { click(androidx.compose.ui.geometry.Offset(width - 40f, height - 40f)) }
+        rule.waitForIdle()
         rule.mainClock.advanceTimeBy(500); org.junit.Assert.assertTrue(shown())
         rule.mainClock.advanceTimeBy(2_000)
         rule.onAllNodes(hasText("+"))[0].performTouchInput { click() }
         rule.mainClock.advanceTimeBy(2_000); org.junit.Assert.assertTrue("a tap restarts the 3 seconds", shown())
         rule.mainClock.advanceTimeBy(1_500); org.junit.Assert.assertFalse(shown())
         org.junit.Assert.assertEquals(listOf(true), steps)
+    }
+
+    private val batt76 = za.lc79.dash.phone.PhoneUi(true, "", za.lc79.dash.phone.PhoneLink.CONNECTED, batteryPct = 76)
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun lookNight1024() = renderContent("look-night-1024x600") {
+        DashboardScreen(normal(), BtStatus(BtState.ON), hist, nav = demoNav, navAccess = true, places = demoPlaces, mediaNow = playing, mediaSelected = za.lc79.dash.media.MediaSrc.SPOTIFY, spotifyUi = lists, phone = batt76)
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun lookDay1024() {
+        za.lc79.dash.ui.C.day = true
+        try { renderContent("look-day-1024x600") {
+            DashboardScreen(normal(), BtStatus(BtState.ON), hist, nav = demoNav, navAccess = true, places = demoPlaces, mediaNow = playing, mediaSelected = za.lc79.dash.media.MediaSrc.SPOTIFY, spotifyUi = lists, phone = batt76)
+        } } finally { za.lc79.dash.ui.C.day = false }
+    }
+
+    /** Everything that can appear in the top bar at once, and all graphs open. */
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun lookCrowdedTopBarAndGraphs1024() = renderContent("look-crowded-1024x600") {
+        val n = normal()
+        DashboardScreen(
+            n.copy(engine = n.engine!!.copy(speedKmh = 128, milOn = true, dtcCount = 2, coolantC = 104, fuelLevelPct = 16), battery = n.battery!!.copy(socPct = 41f, currentA = -6.3f, timeToGoMin = 320), engineLink = LinkState.SIM, batteryLink = LinkState.LIVE),
+            BtStatus(BtState.ON), hist, nav = demoNav, navAccess = true, places = demoPlaces, phone = batt76,
+            trip = za.lc79.dash.data.TripStatus(true, 1423, 3_725_000, "trip.csv"), update = za.lc79.dash.update.UpdateUi(available = true), graphsOpen = za.lc79.dash.ui.Graph.values().toSet(),
+        )
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun settingsDay1024() {
+        za.lc79.dash.ui.C.day = true
+        try { settings("settings-day-1024x600") } finally { za.lc79.dash.ui.C.day = false }
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun placesDay1024() {
+        za.lc79.dash.ui.C.day = true
+        try { renderContent("places-day-1024x600") { za.lc79.dash.ui.PlacesScreen(demoPlaces, za.lc79.dash.ui.PlacesActions(), {}, {}, {}, {}) } } finally { za.lc79.dash.ui.C.day = false }
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun lookNoData1024() = renderContent("look-nodata-1024x600") {
+        val n = normal()
+        DashboardScreen(n.copy(engine = null, engineLink = LinkState.CONNECTING, battery = n.battery!!.copy(socPct = null)), BtStatus(BtState.ON), za.lc79.dash.ui.History(), navAccess = false)
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun tapTurnsRangeIntoGraphAndBack() {
+        val n = normal(); val s = n.copy(engine = n.engine!!.copy(fuelLitres = 96.5f))
+        rule.setContent { DashboardScreen(s, BtStatus(BtState.ON), hist) }
+        fun graph() = rule.onAllNodes(hasText("Fuel use, 2 min")).fetchSemanticsNodes().isNotEmpty()
+        org.junit.Assert.assertEquals(false, graph())
+        rule.onNode(hasText("96 L")).performClick(); rule.waitForIdle()
+        org.junit.Assert.assertEquals(true, graph())
+        rule.onNode(hasText("96 L")).performClick(); rule.waitForIdle()
+        org.junit.Assert.assertEquals(false, graph())
     }
 
     private fun exportItems() = za.lc79.dash.media.sortForExport(
@@ -474,10 +533,10 @@ class ScreenshotTest {
         var sent: Pair<Set<String>, Boolean>? = null
         rule.setContent { za.lc79.dash.ui.ExportScreen(za.lc79.dash.media.ExportUi(exportItems()), za.lc79.dash.ui.ExportActions(onExport = { ids, r -> sent = ids to r })) {} }
         fun tap(text: String) = rule.onNode(hasText(text, substring = true)).performClick()
-        tap("EXPORT SELECTED"); rule.runOnIdle { org.junit.Assert.assertEquals(emptySet<String>() to true, sent) }
-        tap("EngineerMode"); tap("EXPORT SELECTED")
+        tap("Export selected"); rule.runOnIdle { org.junit.Assert.assertEquals(emptySet<String>() to true, sent) }
+        tap("EngineerMode"); tap("Export selected")
         rule.runOnIdle { org.junit.Assert.assertEquals(setOf("com.sprd.engineermode") to true, sent) }
-        rule.onNode(hasText("SYSTEM FILES")).performClick(); tap("services.jar"); tap("BOOT / SYSTEM REPORT"); tap("EXPORT SELECTED (2")
+        rule.onNode(hasText("System files")).performClick(); tap("services.jar"); tap("Boot / system report"); tap("Export selected (2")
         rule.runOnIdle { org.junit.Assert.assertEquals(setOf("com.sprd.engineermode", "/system/framework/services.jar") to false, sent) }
     }
 

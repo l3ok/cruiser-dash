@@ -5,7 +5,7 @@ from PIL import Image, ImageDraw, ImageFont
 import os, sys
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 RES = os.path.join(ROOT, "app/src/main/res")
-FONT = os.path.join(RES, "font/barlow_condensed_bold.ttf")
+FONT = os.path.join(RES, "font/saira_semibold.ttf")
 RED = (225, 6, 0, 255); WHITE = (255, 255, 255, 255); BG = (11, 11, 11, 255)
 
 def icon(size, radius, width, text, bg=None, rounded=False):

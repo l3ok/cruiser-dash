@@ -21,7 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -48,7 +47,7 @@ fun LogScreen(
     log: ObdLog, e: EngineState?, onSend: (String) -> kotlin.Unit,
     onExport: () -> String?, onClose: () -> kotlin.Unit,
 ) {
-    BoxWithConstraints(Modifier.fillMaxSize().background(C.Bg)) {
+    BoxWithConstraints(Modifier.fillMaxSize().screenBg()) {
         val scale = minOf(maxWidth.value / 960f, maxHeight.value / 540f)
         CompositionLocalProvider(LocalScale provides scale) {
             val version by log.version.collectAsState()
@@ -63,45 +62,45 @@ fun LogScreen(
 
             Column(Modifier.fillMaxSize().padding(scaledDp(14f)), verticalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Label("OBD LOG", size = 16f, color = C.Text)
+                    Label("OBD log", size = 16f, color = C.Text)
                     Spacer(Modifier.width(scaledDp(16f)))
                     val ratio = if (e?.rpm != null && (e.speedKmh ?: 0) >= 10) String.format(Locale.US, "%.1f", e.rpm / e.speedKmh!!.toDouble()) else "--"
-                    Label("RPM/KMH RATIO $ratio   GEAR ${e?.gear ?: "--"}", size = 13f)
+                    Label("RPM per km/h ratio $ratio   gear ${e?.gear ?: "--"}", size = 13f)
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End) {
-                        Button("EXPORT") { msg = onExport()?.let { "Saved Downloads/$it" } ?: "Export failed" }
+                        Button("Export") { msg = onExport()?.let { "Saved Downloads/$it" } ?: "Export failed" }
                         Spacer(Modifier.width(scaledDp(10f)))
-                        Button("CLOSE", onClose)
+                        Button("Close", onClose)
                     }
                 }
                 Text(info, color = C.Dim, fontSize = scaledSp(11f), fontFamily = FontFamily.Monospace)
                 Text(victron, color = C.Dim, fontSize = scaledSp(10f), fontFamily = FontFamily.Monospace, maxLines = 4)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Button("SCAN 21") { onSend("!SCAN21") }
+                    Button("Scan 21") { onSend("!SCAN21") }
                     Spacer(Modifier.width(scaledDp(8f)))
-                    Button("SCAN 22") { onSend("!SCAN22") }
+                    Button("Scan 22") { onSend("!SCAN22") }
                     Spacer(Modifier.width(scaledDp(8f)))
-                    Button("SCAN F4/F5") { onSend("!SCANF4") }
+                    Button("Scan F4/F5") { onSend("!SCANF4") }
                     Spacer(Modifier.width(scaledDp(8f)))
-                    Button("CAN SNIFF") { onSend("!SNIFF") }
+                    Button("CAN sniff") { onSend("!SNIFF") }
                     Spacer(Modifier.width(scaledDp(8f)))
-                    Button("STOP") { onSend("!STOP") }
+                    Button("Stop") { onSend("!STOP") }
                     Spacer(Modifier.width(scaledDp(12f)))
                     Label(scanStatus.ifEmpty { "Scans: hold steady idle, scan; rev to ~2500 in neutral, scan again for a DIFF" }, size = 11f, color = C.Warn)
                 }
                 if (msg.isNotEmpty()) Label(msg, size = 12f, color = C.Ok)
-                Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(scaledDp(8f))).background(C.Card).padding(scaledDp(8f))) {
+                Box(Modifier.weight(1f).fillMaxWidth().well().padding(scaledDp(8f))) {
                     LazyColumn(state = listState) {
                         items(lines) { l ->
                             Text(
                                 l, fontSize = scaledSp(11f), fontFamily = FontFamily.Monospace,
-                                color = if (l.contains(" > ")) C.Red else if (l.contains(" ! ")) C.Warn else C.Text,
+                                color = if (l.contains(" > ")) C.RedText else if (l.contains(" ! ")) C.Warn else C.Text,
                             )
                         }
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
-                        Modifier.weight(1f).clip(RoundedCornerShape(scaledDp(8f))).border(1.dp, C.Border, RoundedCornerShape(scaledDp(8f)))
+                        Modifier.weight(1f).well()
                             .padding(horizontal = scaledDp(10f), vertical = scaledDp(8f)),
                     ) {
                         if (cmd.isEmpty()) Text("Raw command, e.g. ATDPN or 0105", color = C.Dim, fontSize = scaledSp(13f), fontFamily = FontFamily.Monospace)
@@ -115,7 +114,7 @@ fun LogScreen(
                         )
                     }
                     Spacer(Modifier.width(scaledDp(10f)))
-                    Button("SEND") { onSend(cmd); cmd = "" }
+                    Button("Send") { onSend(cmd); cmd = "" }
                 }
             }
         }
@@ -125,8 +124,7 @@ fun LogScreen(
 @Composable
 internal fun Button(text: String, onClick: () -> kotlin.Unit) {
     Text(
-        text, color = C.Text, fontSize = scaledSp(13f), fontFamily = Cond,
-        modifier = Modifier.clip(RoundedCornerShape(50)).border(BorderStroke(1.dp, C.Red), RoundedCornerShape(50))
-            .clickable { onClick() }.padding(horizontal = scaledDp(16f), vertical = scaledDp(6f)),
+        text, color = C.Text, fontSize = scaledSp(if (text.length == 1) 17f else 13f), maxLines = 1, line = if (text.length == 1) 0.93f else 1.22f,
+        modifier = Modifier.key().clickable { onClick() }.padding(horizontal = scaledDp(16f), vertical = scaledDp(8f)),
     )
 }

@@ -33,14 +33,14 @@ fun SpeedCalCard(u: SpeedCalUi, a: SpeedCalActions) {
     LaunchedEffect(confirmReset) { if (confirmReset) { kotlinx.coroutines.delay(4_000); confirmReset = false } }
     Card(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
-            Label("SPEED CALIBRATION (TYRE SIZE)", size = 13f)
+            Label("Speed calibration (tyre size)", size = 13f)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Label("MODE", Modifier.width(scaledDp(150f)), size = 14f)
-                Choice("AUTO (GPS)", u.mode == SpeedCalMode.AUTO) { a.onMode(SpeedCalMode.AUTO) }
+                Label("Mode", Modifier.width(scaledDp(150f)), size = 14f)
+                Choice("Auto (GPS)", u.mode == SpeedCalMode.AUTO) { a.onMode(SpeedCalMode.AUTO) }
                 Spacer(Modifier.width(scaledDp(8f)))
-                Choice("MANUAL", u.mode == SpeedCalMode.MANUAL) { a.onMode(SpeedCalMode.MANUAL) }
+                Choice("Manual", u.mode == SpeedCalMode.MANUAL) { a.onMode(SpeedCalMode.MANUAL) }
                 Spacer(Modifier.width(scaledDp(8f)))
-                Choice("OFF", u.mode == SpeedCalMode.OFF) { a.onMode(SpeedCalMode.OFF) }
+                Choice("Off", u.mode == SpeedCalMode.OFF) { a.onMode(SpeedCalMode.OFF) }
             }
             val applied = if (u.mode == SpeedCalMode.OFF || u.factor == 1.0) "none (speed as the ECU reports it)" else "${pct(u.factor)} on the ECU speed"
             Label("Applied: $applied", size = 13f, color = if (u.factor == 1.0) C.Dim else C.Ok)
@@ -54,12 +54,12 @@ fun SpeedCalCard(u: SpeedCalUi, a: SpeedCalActions) {
                     Label("GPS: ${u.lastGps}", size = 12f)
                     if (u.lastReason.isNotEmpty()) Label("Last: ${u.lastReason}" + if (u.rejects.isNotEmpty()) "   (skipped: ${u.rejects})" else "", size = 12f)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (u.autoFactor != null) { Button("KEEP AS MANUAL") { a.onFreeze() }; Spacer(Modifier.width(scaledDp(8f))) }
-                        Button(if (confirmReset) "TAP AGAIN" else "RESET LEARNING") { if (confirmReset) { a.onReset(); confirmReset = false } else confirmReset = true }
+                        if (u.autoFactor != null) { Button("Keep as manual") { a.onFreeze() }; Spacer(Modifier.width(scaledDp(8f))) }
+                        Button(if (confirmReset) "Tap again" else "Reset learning") { if (confirmReset) { a.onReset(); confirmReset = false } else confirmReset = true }
                     }
                 }
                 SpeedCalMode.MANUAL -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    Label("CORRECTION", Modifier.width(scaledDp(150f)), size = 14f)
+                    Label("Correction", Modifier.width(scaledDp(150f)), size = 14f)
                     Button("−") { a.onNudge(-0.5) }
                     Label(" %+.1f%% ".format(java.util.Locale.US, u.manualPct), Modifier.width(scaledDp(90f)), size = 16f, color = C.Text)
                     Button("+") { a.onNudge(0.5) }

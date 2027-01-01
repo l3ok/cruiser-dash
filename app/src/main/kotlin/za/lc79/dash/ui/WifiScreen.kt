@@ -24,8 +24,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -68,19 +70,19 @@ fun phaseColor(p: WifiPhase): Color = when (p) {
 }
 
 private fun phaseText(p: WifiPhase) = when (p) {
-    WifiPhase.CONNECTED -> "CONNECTED"
-    WifiPhase.CONNECTING -> "CONNECTING"
-    WifiPhase.DISCONNECTED_VISIBLE -> "DOWN · HOTSPOT VISIBLE"
-    WifiPhase.DISCONNECTED_HIDDEN -> "DOWN · HOTSPOT NOT VISIBLE"
-    WifiPhase.DISCONNECTED -> "DOWN"
-    WifiPhase.OFF -> "WI-FI OFF"
-    WifiPhase.NOT_CONFIGURED -> "NOT SET UP"
+    WifiPhase.CONNECTED -> "Connected"
+    WifiPhase.CONNECTING -> "Connecting"
+    WifiPhase.DISCONNECTED_VISIBLE -> "Down · hotspot visible"
+    WifiPhase.DISCONNECTED_HIDDEN -> "Down · hotspot not visible"
+    WifiPhase.DISCONNECTED -> "Down"
+    WifiPhase.OFF -> "Wi-Fi off"
+    WifiPhase.NOT_CONFIGURED -> "Not set up"
 }
 
 /** Hotspot set-up, live status and the drop timeline. Opened by tapping the WIFI dot in the header. */
 @Composable
 fun WifiScreen(ui: WifiUi, cfg: WifiConfig, log: EventLog, a: WifiActions, nearby: List<NearbyNet> = emptyList(), pickerOpen: Boolean = false, onClose: () -> kotlin.Unit) {
-    BoxWithConstraints(Modifier.fillMaxSize().background(C.Bg)) {
+    BoxWithConstraints(Modifier.fillMaxSize().screenBg()) {
         val scale = minOf(maxWidth.value / 960f, maxHeight.value / 540f)
         CompositionLocalProvider(LocalScale provides scale) {
             var ssid by remember { mutableStateOf("") }
@@ -95,28 +97,28 @@ fun WifiScreen(ui: WifiUi, cfg: WifiConfig, log: EventLog, a: WifiActions, nearb
 
             Column(Modifier.fillMaxSize().padding(scaledDp(14f)), verticalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Label("WI-FI", size = 16f, color = C.Text)
+                    Label("Wi-Fi", size = 16f, color = C.Text)
                     Spacer(Modifier.width(scaledDp(12f)))
                     Pill(phaseText(ui.phase), phaseColor(ui.phase))
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End) {
-                        Button("CONNECT NOW") { a.onConnect(); msg = "Trying to join..." }
+                        Button("Connect now") { a.onConnect(); msg = "Trying to join..." }
                         Spacer(Modifier.width(scaledDp(8f)))
-                        Button("SCAN") { a.onScan() }
+                        Button("Scan") { a.onScan() }
                         Spacer(Modifier.width(scaledDp(8f)))
-                        Button("EXPORT") { msg = a.onExport()?.let { "Saved Downloads/$it" } ?: "Export failed" }
+                        Button("Export") { msg = a.onExport()?.let { "Saved Downloads/$it" } ?: "Export failed" }
                         Spacer(Modifier.width(scaledDp(8f)))
-                        Button("CLOSE", onClose)
+                        Button("Close", onClose)
                     }
                 }
                 val up = if (ui.connectedSinceMs > 0) (SystemClock.elapsedRealtime() - ui.connectedSinceMs) / 1000 else null
                 Row(horizontalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
-                    Stat("NETWORK", ui.ssid.ifEmpty { "--" }, Modifier.weight(1.6f))
-                    Stat("SIGNAL", ui.rssi?.let { "$it dBm" } ?: "--", Modifier.weight(1f))
-                    Stat("BAND", ui.freqMhz?.let { if (it > 4000) "5 GHz" else "2.4 GHz" } ?: "--", Modifier.weight(1f))
-                    Stat("LINK", ui.linkMbps?.let { "$it Mbps" } ?: "--", Modifier.weight(1f))
-                    Stat("INTERNET", when (ui.internetOk) { true -> "OK"; false -> "NO"; null -> "--" }, Modifier.weight(0.8f))
-                    Stat("DROPS", ui.drops.toString(), Modifier.weight(0.7f))
-                    Stat("UP FOR", up?.let { "${it / 60}:${"%02d".format(it % 60)}" } ?: "--", Modifier.weight(0.8f))
+                    Stat("Network", ui.ssid.ifEmpty { "--" }, Modifier.weight(1.6f))
+                    Stat("Signal", ui.rssi?.let { "$it dBm" } ?: "--", Modifier.weight(1f))
+                    Stat("Band", ui.freqMhz?.let { if (it > 4000) "5 GHz" else "2.4 GHz" } ?: "--", Modifier.weight(1f))
+                    Stat("Link", ui.linkMbps?.let { "$it Mbps" } ?: "--", Modifier.weight(1f))
+                    Stat("Internet", when (ui.internetOk) { true -> "OK"; false -> "No"; null -> "--" }, Modifier.weight(0.8f))
+                    Stat("Drops", ui.drops.toString(), Modifier.weight(0.7f))
+                    Stat("Up for", up?.let { "${it / 60}:${"%02d".format(it % 60)}" } ?: "--", Modifier.weight(0.8f))
                 }
                 if (ui.lastCause.isNotEmpty() || ui.note.isNotEmpty()) {
                     Label(
@@ -126,21 +128,21 @@ fun WifiScreen(ui: WifiUi, cfg: WifiConfig, log: EventLog, a: WifiActions, nearb
                 }
                 Card(Modifier.fillMaxWidth()) {
                     Column(verticalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
-                        Label("SAVED NETWORKS · THE HIGHEST ONE IN RANGE IS USED; A CONNECTED PHONE'S OWN HOTSPOT GOES FIRST", size = 11f)
+                        Label("Saved networks · the highest one in range is used; a connected phone's own hotspot goes first", size = 11f)
                         PriorityList(cfg.networks, { it.ssid }, { n -> if (ui.phase == WifiPhase.CONNECTED && ui.ssid == n.ssid) "connected" else if (nearby.any { it.ssid == n.ssid }) "in range" else "not seen" },
                             { n -> ui.phase == WifiPhase.CONNECTED && ui.ssid == n.ssid }, { a.onSave(cfg.copy(networks = it)) }) { n ->
-                            Button("EDIT") { ssid = n.ssid; pass = n.password; picker = false }
+                            Button("Edit") { ssid = n.ssid; pass = n.password; picker = false }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             TextBox(ssid, { ssid = it }, "add a network: pick it or type the name", Modifier.weight(1f))
                             Spacer(Modifier.width(scaledDp(8f)))
-                            Button(if (picker) "HIDE LIST" else "PICK (${nearby.size})") { picker = !picker; if (picker) a.onOpenPicker() }
+                            Button(if (picker) "Hide list" else "Pick (${nearby.size})") { picker = !picker; if (picker) a.onOpenPicker() }
                             Spacer(Modifier.width(scaledDp(8f)))
                             TextBox(pass, { pass = it }, "password", Modifier.weight(1f), password = !showPass)
                             Spacer(Modifier.width(scaledDp(8f)))
-                            Button(if (showPass) "HIDE" else "SHOW") { showPass = !showPass }
+                            Button(if (showPass) "Hide" else "Show") { showPass = !showPass }
                             Spacer(Modifier.width(scaledDp(8f)))
-                            Button("SAVE") {
+                            Button("Save") {
                                 val n = WifiNet(ssid.trim(), pass)
                                 if (n.ssid.isEmpty() || n.password.isEmpty()) msg = "Enter both a name and a password." else {
                                     val known = cfg.networks.any { it.ssid == n.ssid }
@@ -150,9 +152,9 @@ fun WifiScreen(ui: WifiUi, cfg: WifiConfig, log: EventLog, a: WifiActions, nearb
                             }
                         }
                         if (picker) {
-                            Box(Modifier.fillMaxWidth().height(scaledDp(132f)).clip(RoundedCornerShape(scaledDp(8f))).background(C.Bg).border(1.dp, C.Border, RoundedCornerShape(scaledDp(8f)))) {
+                            Box(Modifier.fillMaxWidth().height(scaledDp(132f)).well()) {
                                 if (nearby.isEmpty()) {
-                                    Label("No networks found yet. Wake the hotspot on the phone (Settings > Personal Hotspot), then tap SCAN. You can also type the name.", Modifier.padding(scaledDp(10f)), size = 12f, color = C.Warn)
+                                    Label("No networks found yet. Wake the hotspot on the phone (Settings > Personal Hotspot), then tap Scan. You can also type the name.", Modifier.padding(scaledDp(10f)), size = 12f, color = C.Warn)
                                 } else {
                                     LazyColumn {
                                         items(nearby) { n ->
@@ -171,15 +173,15 @@ fun WifiScreen(ui: WifiUi, cfg: WifiConfig, log: EventLog, a: WifiActions, nearb
                             }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Toggle("AUTO-CONNECT", cfg.autoConnect) { a.onSave(cfg.copy(autoConnect = it)) }
+                            Toggle("Auto-connect", cfg.autoConnect) { a.onSave(cfg.copy(autoConnect = it)) }
                             Spacer(Modifier.width(scaledDp(8f)))
-                            Toggle("KEEP RADIO AWAKE", cfg.keepAwake) { a.onSave(cfg.copy(keepAwake = it)) }
+                            Toggle("Keep radio awake", cfg.keepAwake) { a.onSave(cfg.copy(keepAwake = it)) }
                             Spacer(Modifier.width(scaledDp(8f)))
-                            Toggle("INTERNET CHECK", cfg.probe) { a.onSave(cfg.copy(probe = it)) }
+                            Toggle("Internet check", cfg.probe) { a.onSave(cfg.copy(probe = it)) }
                             Spacer(Modifier.width(scaledDp(8f)))
-                            Toggle("OPEN DASHBOARD AT START", cfg.showAtBoot) { a.onSave(cfg.copy(showAtBoot = it)) }
+                            Toggle("Open dashboard at start", cfg.showAtBoot) { a.onSave(cfg.copy(showAtBoot = it)) }
                             Spacer(Modifier.width(scaledDp(8f)))
-                            Button("ALLOW POP-UP") { a.onOverlay() }
+                            Button("Allow pop-up") { a.onOverlay() }
                         }
                         Label(
                             msg.ifEmpty { "If the hotspot is 'not visible', the iPhone has put it to sleep: open Settings > Personal Hotspot on the phone. The radio then joins by itself." },
@@ -187,14 +189,14 @@ fun WifiScreen(ui: WifiUi, cfg: WifiConfig, log: EventLog, a: WifiActions, nearb
                         )
                     }
                 }
-                Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(scaledDp(8f))).background(C.Card).padding(scaledDp(8f))) {
+                Box(Modifier.weight(1f).fillMaxWidth().well().padding(scaledDp(8f))) {
                     LazyColumn(state = list) {
                         items(lines) { l ->
                             Text(
                                 l, fontSize = scaledSp(10.5f), fontFamily = FontFamily.Monospace,
                                 color = when {
-                                    "DROP" in l || "LOST" in l || "FAILED" in l || " ! " in l -> C.Warn
-                                    "CONNECTED" in l -> C.Ok
+                                    "Drop" in l || "Lost" in l || "Failed" in l || " ! " in l -> C.Warn
+                                    "Connected" in l -> C.Ok
                                     else -> C.Text
                                 },
                             )
@@ -218,8 +220,8 @@ internal fun <T> PriorityList(items: List<T>, name: (T) -> String, sub: (T) -> S
                 Text(name(t), color = C.Text, fontSize = scaledSp(16f), fontFamily = Cond, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Label(sub(t), size = 12f, color = if (on(t)) C.Ok else C.Dim)
                 extra(t)
-                if (i > 0) Button("MOVE UP") { onChange(items.toMutableList().apply { add(i - 1, removeAt(i)) }) }
-                Button(if (removing == name(t)) "SURE?" else "REMOVE") { if (removing == name(t)) { removing = ""; onChange(items.filterIndexed { j, _ -> j != i }) } else removing = name(t) }
+                if (i > 0) Button("Move up") { onChange(items.toMutableList().apply { add(i - 1, removeAt(i)) }) }
+                Button(if (removing == name(t)) "Sure?" else "Remove") { if (removing == name(t)) { removing = ""; onChange(items.filterIndexed { j, _ -> j != i }) } else removing = name(t) }
             }
         }
     }
@@ -237,15 +239,16 @@ private fun Stat(label: String, value: String, modifier: Modifier) {
 
 @Composable
 internal fun Toggle(text: String, on: Boolean, onChange: (Boolean) -> kotlin.Unit) {
-    Text(
-        text + if (on) "  ON" else "  OFF",
-        color = if (on) C.Text else C.Dim, fontSize = scaledSp(12f), fontFamily = Cond,
-        modifier = Modifier.clip(RoundedCornerShape(50))
-            .border(1.dp, if (on) C.Red else C.Border, RoundedCornerShape(50))
-            .background(if (on) C.Red.copy(alpha = 0.25f) else Color.Transparent)
-            .clickable { onChange(!on) }
-            .padding(horizontal = scaledDp(14f), vertical = scaledDp(6f)),
-    )
+    Row(
+        Modifier.key().semantics { stateDescription = if (on) "On" else "Off" }.clickable { onChange(!on) }.padding(start = scaledDp(14f), end = scaledDp(8f), top = scaledDp(7f), bottom = scaledDp(7f)),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(scaledDp(9f)),
+    ) {
+        Text(text, color = if (on) C.Text else C.Dim, fontSize = scaledSp(12.5f), maxLines = 1)
+        Box(
+            Modifier.size(scaledDp(32f), scaledDp(18f)).clip(RoundedCornerShape(50)).then(if (on) Modifier.background(C.RedFill) else Modifier.background(C.Border)).padding(scaledDp(2.5f)),
+            contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,
+        ) { Box(Modifier.size(scaledDp(13f)).clip(RoundedCornerShape(50)).background(Color.White)) }
+    }
 }
 
 
@@ -254,7 +257,7 @@ internal fun TextBox(value: String, onChange: (String) -> kotlin.Unit, hint: Str
     val kb = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     val finish = { kb?.hide(); focus.clearFocus(); onDone?.invoke(); kotlin.Unit }   // the keyboard used to stay up after typing
-    Box(modifier.clip(RoundedCornerShape(scaledDp(8f))).border(1.dp, C.Border, RoundedCornerShape(scaledDp(8f))).padding(horizontal = scaledDp(10f), vertical = scaledDp(8f))) {
+    Box(modifier.well().padding(horizontal = scaledDp(10f), vertical = scaledDp(8f))) {
         if (value.isEmpty()) Text(hint, color = C.Dim, fontSize = scaledSp(12f), fontFamily = FontFamily.Monospace)
         BasicTextField(
             value, onChange, singleLine = true,

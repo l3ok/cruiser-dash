@@ -26,19 +26,19 @@ fun VictronCard(cfg: VictronConfig, link: LinkState, onSave: (String, String) ->
     var ok by remember { mutableStateOf(true) }
     Card(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
-            Label("2ND BATTERY (VICTRON SMARTSHUNT)", size = 13f)
+            Label("2nd battery (Victron SmartShunt)", size = 13f)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Label("MAC ADDRESS", Modifier.width(scaledDp(110f)), size = 12f)
+                Label("MAC address", Modifier.width(scaledDp(110f)), size = 12f)
                 TextBox(mac, { mac = it }, "AA:BB:CC:DD:EE:FF", Modifier.weight(1f))
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Label("ENCRYPTION KEY", Modifier.width(scaledDp(110f)), size = 12f)
+                Label("Encryption key", Modifier.width(scaledDp(110f)), size = 12f)
                 TextBox(key, { key = it }, "32 hex digits", Modifier.weight(1f), password = !show)
                 Spacer(Modifier.width(scaledDp(8f)))
-                Button(if (show) "HIDE" else "SHOW") { show = !show }
+                Button(if (show) "Hide" else "Show") { show = !show }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Button("SAVE") {
+                Button("Save") {
                     val err = onSave(mac, key)
                     ok = err == null; msg = err ?: "Saved."
                 }

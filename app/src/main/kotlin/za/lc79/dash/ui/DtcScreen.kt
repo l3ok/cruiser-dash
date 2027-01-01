@@ -58,7 +58,7 @@ private fun CodeList(title: String, hint: String, codes: List<Dtc>?) {
 /** Reads the check-engine status and fault codes from the engine ECU, and clears them (two taps, only when stopped). */
 @Composable
 fun DtcScreen(s: DtcState, a: DtcActions, modules: za.lc79.dash.data.ModuleScan = za.lc79.dash.data.ModuleScan(), onClose: () -> kotlin.Unit) {
-    BoxWithConstraints(Modifier.fillMaxSize().background(C.Bg)) {
+    BoxWithConstraints(Modifier.fillMaxSize().screenBg()) {
         val scale = minOf(maxWidth.value / 960f, maxHeight.value / 540f)
         CompositionLocalProvider(LocalScale provides scale) {
             var confirm by remember { mutableStateOf(false) }
@@ -66,37 +66,37 @@ fun DtcScreen(s: DtcState, a: DtcActions, modules: za.lc79.dash.data.ModuleScan 
             LaunchedEffect(confirm) { if (confirm) { delay(6_000); confirm = false } }
             Column(Modifier.fillMaxSize().padding(scaledDp(14f)), verticalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Label("FAULT CODES", size = 18f, color = C.Text)
+                    Label("Fault codes", size = 18f, color = C.Text)
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End) {
-                        Button(if (s.busy) "WORKING…" else "READ AGAIN") { if (!s.busy) a.onRead() }
+                        Button(if (s.busy) "Working…" else "Read again") { if (!s.busy) a.onRead() }
                         Spacer(Modifier.width(scaledDp(8f)))
-                        Button(if (confirm) "TAP AGAIN TO CLEAR" else "CLEAR CODES") {
+                        Button(if (confirm) "Tap again to clear" else "Clear codes") {
                             if (s.busy) return@Button
                             if (confirm) { confirm = false; a.onClear() } else confirm = true
                         }
                         Spacer(Modifier.width(scaledDp(8f)))
-                        Button("CLOSE", onClose)
+                        Button("Close", onClose)
                     }
                 }
                 Card(Modifier.fillMaxWidth()) {
                     Column(verticalArrangement = Arrangement.spacedBy(scaledDp(4f))) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Label("CHECK-ENGINE LIGHT  ", size = 13f)
+                            Label("Check-engine light  ", size = 13f)
                             Label(
-                                when (s.mil) { true -> "ON"; false -> "OFF"; null -> "unknown" },
-                                size = 15f, color = when (s.mil) { true -> C.Danger; false -> C.Ok; null -> C.Dim },
+                                when (s.mil) { true -> "On"; false -> "Off"; null -> "unknown" },
+                                size = 15f, color = when (s.mil) { true -> C.RedText; false -> C.Ok; null -> C.Dim },
                             )
                             Spacer(Modifier.width(scaledDp(18f)))
-                            Label("STORED CODES COUNTED BY THE ECU  ${s.count ?: "?"}", size = 13f)
+                            Label("Stored codes counted by the ECU  ${s.count ?: "?"}", size = 13f)
                         }
                         if (s.message.isNotEmpty()) Label(s.message, size = 13f, color = C.Warn)
                         Label("Clearing (engine ECU only) erases the codes and freeze-frame data and resets the emissions readiness checks. It also works while driving, but read the codes first: the freeze-frame data shows what the engine was doing when the fault happened. Fix the cause or the light comes back. Permanent codes cannot be cleared.", size = 11f)
                     }
                 }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
-                    CodeList("STORED", "the codes behind the light", s.stored)
-                    CodeList("PENDING", "seen once, not confirmed yet", s.pending)
-                    CodeList("PERMANENT", "stay until the fault is fixed", s.permanent)
+                    CodeList("Stored", "the codes behind the light", s.stored)
+                    CodeList("Pending", "seen once, not confirmed yet", s.pending)
+                    CodeList("Permanent", "stay until the fault is fixed", s.permanent)
                     ModulesCard(modules, a)
                 }
             }
@@ -109,10 +109,10 @@ private fun ModulesCard(m: za.lc79.dash.data.ModuleScan, a: DtcActions) {
     Card(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(scaledDp(6f))) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Label("OTHER CONTROL UNITS", size = 14f, color = C.Text)
+                Label("Other control units", size = 14f, color = C.Text)
                 Spacer(Modifier.width(scaledDp(10f)))
                 Label("read-only: finds the units on the CAN bus and lists their codes. Nothing is changed or cleared.", Modifier.weight(1f), size = 11f)
-                if (m.running) Button("STOP") { a.onStopScan() } else Button("SCAN MODULES") { a.onScanModules() }
+                if (m.running) Button("Stop") { a.onStopScan() } else Button("Scan modules") { a.onScanModules() }
             }
             if (m.progress.isNotEmpty()) Label(m.progress, size = 12f, color = if (m.running) C.Warn else C.Dim)
             if (m.finished && m.modules.isEmpty()) Label("No other control unit answered.", size = 13f)

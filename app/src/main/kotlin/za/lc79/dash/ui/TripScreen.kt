@@ -37,9 +37,9 @@ private fun TripCard(index: Int, m: TripMeter, onReset: () -> kotlin.Unit, modif
     Card(modifier) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(scaledDp(6f))) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Label("TRIP ${index + 1}", size = 16f, color = C.Text)
+                Label("Trip ${index + 1}", size = 16f, color = C.Text)
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End) {
-                    Button(if (confirm) "TAP AGAIN TO RESET" else "RESET") {
+                    Button(if (confirm) "Tap again to reset" else "Reset") {
                         if (confirm) { onReset(); confirm = false } else confirm = true
                     }
                 }
@@ -50,8 +50,8 @@ private fun TripCard(index: Int, m: TripMeter, onReset: () -> kotlin.Unit, modif
                 Unit(" ${U.cfg.distUnit}", 20f, Modifier.padding(bottom = scaledDp(12f)))
             }
             Row(Modifier.fillMaxWidth()) {
-                Column(Modifier.weight(1f)) { Row2("TIME", "${hm(m.engineMs)} h"); Row2("MOVING", "${hm(m.movingMs)} h"); Row2("MAX SPEED", "${U.cfg.dist(m.maxKmh)} ${U.cfg.speedUnit}") }
-                Column(Modifier.weight(1f)) { Row2("AVG SPEED", "${U.cfg.dist(m.avgKmh)} ${U.cfg.speedUnit}"); Row2("FUEL USED", "${f(m.litres)} L"); Row2("AVERAGE", "${U.cfg.econ(m.l100)} ${U.cfg.econUnit}") }
+                Column(Modifier.weight(1f)) { Row2("Time", "${hm(m.engineMs)} h"); Row2("Moving", "${hm(m.movingMs)} h"); Row2("Max speed", "${U.cfg.dist(m.maxKmh)} ${U.cfg.speedUnit}") }
+                Column(Modifier.weight(1f)) { Row2("Avg speed", "${U.cfg.dist(m.avgKmh)} ${U.cfg.speedUnit}"); Row2("Fuel used", "${f(m.litres)} L"); Row2("Average", "${U.cfg.econ(m.l100)} ${U.cfg.econUnit}") }
             }
         }
     }
@@ -68,13 +68,13 @@ private fun Row2(label: String, value: String) {
 /** Trip 1 and Trip 2 in detail, each with its own reset (two taps, so it cannot be hit by accident). */
 @Composable
 fun TripScreen(meters: List<TripMeter>, a: TripActions, onClose: () -> kotlin.Unit) {
-    BoxWithConstraints(Modifier.fillMaxSize().background(C.Bg)) {
+    BoxWithConstraints(Modifier.fillMaxSize().screenBg()) {
         val scale = minOf(maxWidth.value / 960f, maxHeight.value / 540f)
         CompositionLocalProvider(LocalScale provides scale) {
             Column(Modifier.fillMaxSize().padding(scaledDp(14f)), verticalArrangement = Arrangement.spacedBy(scaledDp(10f))) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Label("TRIPS", size = 18f, color = C.Text)
-                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End) { Button("CLOSE", onClose) }
+                    Label("Trips", size = 18f, color = C.Text)
+                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End) { Button("Close", onClose) }
                 }
                 Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(scaledDp(10f))) {
                     for (i in 0..1) {

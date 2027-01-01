@@ -29,15 +29,15 @@ fun DiagCard(c: CrashSummary, a: DiagActions) {
     var msg by remember { mutableStateOf("") }
     Card(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
-            Label("DIAGNOSTICS", size = 13f)
+            Label("Diagnostics", size = 13f)
             Label(
                 if (c.count == 0) "No crashes recorded." else "${c.count} crash record${if (c.count == 1) "" else "s"}. Latest: ${c.last}",
                 size = 12f, color = if (c.count == 0) C.Ok else C.Warn,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Button("EXPORT CRASH LOG") { msg = a.onExport()?.let { "Saved Downloads/$it" } ?: "Export failed" }
+                Button("Export crash log") { msg = a.onExport()?.let { "Saved Downloads/$it" } ?: "Export failed" }
                 Spacer(Modifier.width(scaledDp(8f)))
-                if (c.count > 0) Button("CLEAR") { a.onClear(); msg = "Cleared." }
+                if (c.count > 0) Button("Clear") { a.onClear(); msg = "Cleared." }
                 Spacer(Modifier.width(scaledDp(10f)))
                 if (msg.isNotEmpty()) Label(msg, size = 12f, color = C.Ok)
             }
@@ -57,9 +57,9 @@ fun BackgroundCard(a: DiagActions) {
     }
     Card(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
-            Label("BACKGROUND START", size = 13f)
+            Label("Background start", size = 13f)
             Label(
-                if (running) "Background service is running." else "Background service is NOT running (it starts when the radio boots, when Bluetooth connects, or within 15 minutes).",
+                if (running) "Background service is running." else "Background service is not running (it starts when the radio boots, when Bluetooth connects, or within 15 minutes).",
                 size = 12f, color = if (running) C.Ok else C.Warn,
             )
             Label(
@@ -68,7 +68,7 @@ fun BackgroundCard(a: DiagActions) {
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (!exempt) {
-                    Button("ALLOW BACKGROUND RUNNING") {
+                    Button("Allow background running") {
                         try {
                             ctx.startActivity(android.content.Intent(
                                 android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
@@ -83,17 +83,17 @@ fun BackgroundCard(a: DiagActions) {
             val auto = za.lc79.dash.AutoStart
             val home = remember(tick) { auto.homeEnabled(ctx) }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Toggle("START WITH THE RADIO (HOME APP)", home) { on ->
+                Toggle("Start with the radio (home app)", home) { on ->
                     auto.setHomeEnabled(ctx, on); tick++
                     try { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_HOME_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                    catch (e: Exception) { msg = if (on) "Press Home, choose Cruiser Dash, then ALWAYS." else "Press Home and choose your launcher." }
+                    catch (e: Exception) { msg = if (on) "Press Home, choose Cruiser Dash, then Always." else "Press Home and choose your launcher." }
                 }
                 if (home) {
                     Spacer(Modifier.width(scaledDp(8f)))
                     val others = remember(tick) { auto.launchers(ctx) }
                     val cur = remember(tick) { auto.launcher(ctx) }
-                    val name = cur?.let { try { ctx.packageManager.getActivityInfo(it, 0).loadLabel(ctx.packageManager).toString() } catch (_: Exception) { it.packageName } } ?: "CRUISER DASH"
-                    Button("HOME BUTTON OPENS: $name") {
+                    val name = cur?.let { try { ctx.packageManager.getActivityInfo(it, 0).loadLabel(ctx.packageManager).toString() } catch (_: Exception) { it.packageName } } ?: "Cruiser Dash"
+                    Button("Home button opens: $name") {
                         auto.setLauncher(ctx, others.getOrNull(others.indexOf(cur) + 1)); tick++
                     }
                 }
@@ -125,7 +125,7 @@ fun DebugCard(c: CrashSummary, a: DiagActions, d: DebugActions) {
     var msg by remember { mutableStateOf("") }
     Card(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
-            Label((if (open) "▾ " else "▸ ") + "DEBUG", Modifier.fillMaxWidth().clickable { open = !open }, size = 13f)
+            Label((if (open) "▾ " else "▸ ") + "Debug", Modifier.fillMaxWidth().clickable { open = !open }, size = 13f)
             if (open) {
                 Label("Logs, exports and probes for finding faults. Exports upload to the Drive logs folder when signed in.", size = 12f)
                 Label(
@@ -133,28 +133,28 @@ fun DebugCard(c: CrashSummary, a: DiagActions, d: DebugActions) {
                     size = 12f, color = if (c.count == 0) C.Ok else C.Warn,
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Button("EXPORT CRASH LOG") { msg = a.onExport()?.let { "Saved Downloads/$it" } ?: "Export failed" }
+                    Button("Export crash log") { msg = a.onExport()?.let { "Saved Downloads/$it" } ?: "Export failed" }
                     Spacer(Modifier.width(scaledDp(8f)))
-                    if (c.count > 0) { Button("CLEAR CRASHES") { a.onClear(); msg = "Cleared." }; Spacer(Modifier.width(scaledDp(8f))) }
-                    Button("EXPORT START LOG") { msg = a.onExportStartup()?.let { "Saved Downloads/$it" } ?: "Export failed" }
+                    if (c.count > 0) { Button("Clear crashes") { a.onClear(); msg = "Cleared." }; Spacer(Modifier.width(scaledDp(8f))) }
+                    Button("Export start log") { msg = a.onExportStartup()?.let { "Saved Downloads/$it" } ?: "Export failed" }
                 }
                 key(tick) { za.lc79.dash.util.StartupJournal.lines(ctx).takeLast(8).forEach { Label(it, size = 11f) } }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Button("REFRESH START LOG") { tick++ }
+                    Button("Refresh start log") { tick++ }
                     Spacer(Modifier.width(scaledDp(8f)))
-                    Button("OBD LOG / SCANS", d.onObdLog)
+                    Button("OBD log / scans", d.onObdLog)
                     Spacer(Modifier.width(scaledDp(8f)))
-                    Button("MAPS NAV LOG", d.onNavLog)
+                    Button("Maps nav log", d.onNavLog)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Button("RADIO PROBE", d.onRadioProbe)
+                    Button("Radio probe", d.onRadioProbe)
                     Spacer(Modifier.width(scaledDp(8f)))
-                    Button("REPORT ONLY", d.onReportOnly)
+                    Button("Report only", d.onReportOnly)
                     Spacer(Modifier.width(scaledDp(8f)))
-                    Button("EXPORT SYSTEM FILES", d.onExportSystem)
+                    Button("Export system files", d.onExportSystem)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Button("OPEN DEVELOPER OPTIONS", d.onOpenDevOptions)
+                    Button("Open developer options", d.onOpenDevOptions)
                     Spacer(Modifier.width(scaledDp(8f)))
                     Label("Jumps straight past the car's own settings screen, to Android's USB debugging toggle.", size = 11f)
                 }

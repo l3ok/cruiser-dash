@@ -130,7 +130,7 @@ class Updater(
             @Suppress("DEPRECATION")
             val ok = pi != null && pi.packageName == ctx.packageName && pi.versionCode > current
             if (!ok) { file.delete(); _ui.value = _ui.value.copy(busy = false, progress = -1, status = "The download is not a newer version of this app."); return }
-            _ui.value = _ui.value.copy(busy = false, progress = -1, downloaded = true, status = "Downloaded ${info.tag}. Tap INSTALL.")
+            _ui.value = _ui.value.copy(busy = false, progress = -1, downloaded = true, status = "Downloaded ${info.tag}. Tap Install.")
             log.add("update: downloaded ${info.tag} (${file.length()} bytes)")
         } catch (e: Exception) {
             _ui.value = _ui.value.copy(busy = false, progress = -1, downloaded = false, status = "Download failed: ${e.message ?: e.javaClass.simpleName}")

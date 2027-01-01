@@ -30,24 +30,24 @@ fun UpdateCard(u: UpdateUi, a: UpdateActions) {
     Card(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Label("SOFTWARE UPDATE", Modifier.weight(1f), size = 13f)
+                Label("Software update", Modifier.weight(1f), size = 13f)
                 Label("installed: version ${u.current}", size = 13f, color = C.Text)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Label("GITHUB REPO", Modifier.width(scaledDp(110f)), size = 12f)
+                Label("GitHub repo", Modifier.width(scaledDp(110f)), size = 12f)
                 TextBox(repo, { repo = it }, "owner/name", Modifier.weight(1f))
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Label("TOKEN", Modifier.width(scaledDp(110f)), size = 12f)
+                Label("Token", Modifier.width(scaledDp(110f)), size = 12f)
                 TextBox(token, { token = it }, "only for a private repository (read-only)", Modifier.weight(1f), password = !show)
                 Spacer(Modifier.width(scaledDp(8f)))
-                Button(if (show) "HIDE" else "SHOW") { show = !show }
+                Button(if (show) "Hide" else "Show") { show = !show }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Button(if (u.busy && u.progress < 0) "WORKING…" else "CHECK NOW") { a.onCheck(repo, token) }
+                Button(if (u.busy && u.progress < 0) "Working…" else "Check now") { a.onCheck(repo, token) }
                 Spacer(Modifier.width(scaledDp(8f)))
-                if (u.available && !u.downloaded) { Button("DOWNLOAD ${u.latest?.tag ?: ""}") { a.onDownload() }; Spacer(Modifier.width(scaledDp(8f))) }
-                if (u.available && u.downloaded) { Button("INSTALL ${u.latest?.tag ?: ""}") { a.onInstall() }; Spacer(Modifier.width(scaledDp(8f))) }
+                if (u.available && !u.downloaded) { Button("Download ${u.latest?.tag ?: ""}") { a.onDownload() }; Spacer(Modifier.width(scaledDp(8f))) }
+                if (u.available && u.downloaded) { Button("Install ${u.latest?.tag ?: ""}") { a.onInstall() }; Spacer(Modifier.width(scaledDp(8f))) }
                 Label(
                     if (u.progress >= 0) "Downloading… ${u.progress}%" else u.status.ifEmpty { "Not checked yet." },
                     Modifier.weight(1f), size = 12f, color = if (u.available) C.Ok else C.Dim,

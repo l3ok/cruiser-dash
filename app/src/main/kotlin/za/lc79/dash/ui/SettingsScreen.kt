@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
@@ -38,11 +37,8 @@ class SettingsActions(
 @Composable
 internal fun Choice(text: String, selected: Boolean, onClick: () -> kotlin.Unit) {
     Text(
-        text, color = if (selected) C.Text else C.Dim, fontSize = scaledSp(14f), fontFamily = Cond,
-        modifier = Modifier.clip(RoundedCornerShape(50))
-            .border(1.dp, if (selected) C.Red else C.Border, RoundedCornerShape(50))
-            .background(if (selected) C.Red.copy(alpha = 0.22f) else Color.Transparent)
-            .clickable { onClick() }.padding(horizontal = scaledDp(18f), vertical = scaledDp(8f)),
+        text, color = if (selected) C.OnRed else C.Text, fontSize = scaledSp(13.5f), maxLines = 1,
+        modifier = Modifier.key(on = selected).clickable { onClick() }.padding(horizontal = scaledDp(18f), vertical = scaledDp(9f)),
     )
 }
 
@@ -68,11 +64,11 @@ private fun <T> UnitRow(label: String, options: List<Pair<String, T>>, selected:
 private fun UnitsCard(u: Units, onChange: (Units) -> kotlin.Unit) {
     Card(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
-            Label("UNITS", size = 13f)
-            UnitRow("SPEED AND DISTANCE", listOf("km/h · km" to DistUnit.KM, "mph · miles" to DistUnit.MI), u.dist) { onChange(u.copy(dist = it)) }
-            UnitRow("FUEL CONSUMPTION", listOf("L/100 km" to EconUnit.L100, "km/L" to EconUnit.KML, "mpg (UK)" to EconUnit.MPG), u.econ) { onChange(u.copy(econ = it)) }
-            UnitRow("TEMPERATURE", listOf("°C" to TempUnit.C, "°F" to TempUnit.F), u.temp) { onChange(u.copy(temp = it)) }
-            UnitRow("PRESSURE", listOf("kPa · MPa" to PressUnit.KPA, "bar" to PressUnit.BAR, "psi" to PressUnit.PSI), u.press) { onChange(u.copy(press = it)) }
+            Label("Units", size = 13f)
+            UnitRow("Speed and distance", listOf("km/h · km" to DistUnit.KM, "mph · miles" to DistUnit.MI), u.dist) { onChange(u.copy(dist = it)) }
+            UnitRow("Fuel consumption", listOf("L/100 km" to EconUnit.L100, "km/L" to EconUnit.KML, "mpg (UK)" to EconUnit.MPG), u.econ) { onChange(u.copy(econ = it)) }
+            UnitRow("Temperature", listOf("°C" to TempUnit.C, "°F" to TempUnit.F), u.temp) { onChange(u.copy(temp = it)) }
+            UnitRow("Pressure", listOf("kPa · MPa" to PressUnit.KPA, "bar" to PressUnit.BAR, "psi" to PressUnit.PSI), u.press) { onChange(u.copy(press = it)) }
             Label("Changes what is shown. Calibration screens and recordings stay in km and litres.", size = 12f)
         }
     }
@@ -94,16 +90,16 @@ private fun AutoVolumeCard(v: za.lc79.dash.audio.AutoVolumeConfig, onChange: (za
     Card(Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Label("VOLUME BY SPEED", Modifier.width(scaledDp(190f)), size = 13f)
-                Toggle("AUTO VOLUME", v.on) { onChange(v.copy(on = it)) }
+                Label("Volume by speed", Modifier.width(scaledDp(190f)), size = 13f)
+                Toggle("Auto volume", v.on) { onChange(v.copy(on = it)) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(scaledDp(40f))) {
-                NumStepper("START SPEED", speed(v.startKmh)) { onChange(v.copy(startKmh = v.startKmh + 5 * it)) }
-                NumStepper("REFERENCE LOW", "${v.minVol}") { onChange(v.copy(minVol = v.minVol + it)) }
+                NumStepper("Start speed", speed(v.startKmh)) { onChange(v.copy(startKmh = v.startKmh + 5 * it)) }
+                NumStepper("Reference low", "${v.minVol}") { onChange(v.copy(minVol = v.minVol + it)) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(scaledDp(40f))) {
-                NumStepper("MAX SPEED", speed(v.maxKmh)) { onChange(v.copy(maxKmh = v.maxKmh + 5 * it)) }
-                NumStepper("REFERENCE HIGH", "${v.maxVol}") { onChange(v.copy(maxVol = v.maxVol + it)) }
+                NumStepper("Max speed", speed(v.maxKmh)) { onChange(v.copy(maxKmh = v.maxKmh + 5 * it)) }
+                NumStepper("Reference high", "${v.maxVol}") { onChange(v.copy(maxVol = v.maxVol + it)) }
             }
             val ratio = v.maxVol.toFloat() / v.minVol
             val example = Math.round(v.minVol * ratio)
@@ -131,46 +127,46 @@ fun SettingsScreen(
     debug: DebugActions = DebugActions(),
     onClose: () -> kotlin.Unit,
 ) {
-    BoxWithConstraints(Modifier.fillMaxSize().background(C.Bg)) {
+    BoxWithConstraints(Modifier.fillMaxSize().screenBg()) {
         val scale = minOf(maxWidth.value / 960f, maxHeight.value / 540f)
         CompositionLocalProvider(LocalScale provides scale) {
             Column(Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(scaledDp(14f)), verticalArrangement = Arrangement.spacedBy(scaledDp(10f))) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Label("SETTINGS", size = 18f, color = C.Text)
-                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End) { Button("CLOSE", onClose) }
+                    Label("Settings", size = 18f, color = C.Text)
+                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End) { Button("Close", onClose) }
                 }
                 Card(Modifier.fillMaxWidth()) {
                     Column(verticalArrangement = Arrangement.spacedBy(scaledDp(10f))) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Label("DISPLAY", Modifier.width(scaledDp(150f)), size = 14f)
-                            Choice("AUTO", s.themeMode == ThemeMode.AUTO) { a.onEdit { it.copy(themeMode = ThemeMode.AUTO) } }
+                            Label("Display", Modifier.width(scaledDp(150f)), size = 14f)
+                            Choice("Auto", s.themeMode == ThemeMode.AUTO) { a.onEdit { it.copy(themeMode = ThemeMode.AUTO) } }
                             Spacer(Modifier.width(scaledDp(8f)))
-                            Choice("DAY", s.themeMode == ThemeMode.DAY) { a.onEdit { it.copy(themeMode = ThemeMode.DAY) } }
+                            Choice("Day", s.themeMode == ThemeMode.DAY) { a.onEdit { it.copy(themeMode = ThemeMode.DAY) } }
                             Spacer(Modifier.width(scaledDp(8f)))
-                            Choice("NIGHT", s.themeMode == ThemeMode.NIGHT) { a.onEdit { it.copy(themeMode = ThemeMode.NIGHT) } }
+                            Choice("Night", s.themeMode == ThemeMode.NIGHT) { a.onEdit { it.copy(themeMode = ThemeMode.NIGHT) } }
                             Spacer(Modifier.width(scaledDp(16f)))
-                            Label("now: ${if (night) "NIGHT" else "DAY"}  (auto follows sunrise and sunset)", size = 12f, color = C.Warn)
+                            Label("now: ${if (night) "Night" else "Day"}  (auto follows sunrise and sunset)", size = 12f, color = C.Warn)
                         }
-                        Stepper("DAY BRIGHTNESS", s.dayBrightnessPct) { v -> a.onEdit { it.copy(dayBrightnessPct = v) } }
-                        Stepper("NIGHT BRIGHTNESS", s.nightBrightnessPct) { v -> a.onEdit { it.copy(nightBrightnessPct = v) } }
+                        Stepper("Day brightness", s.dayBrightnessPct) { v -> a.onEdit { it.copy(dayBrightnessPct = v) } }
+                        Stepper("Night brightness", s.nightBrightnessPct) { v -> a.onEdit { it.copy(nightBrightnessPct = v) } }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (!canWriteSettings) {
-                                Button("ALLOW BRIGHTNESS CONTROL") { a.onAllowBrightness() }
+                                Button("Allow brightness control") { a.onAllowBrightness() }
                                 Spacer(Modifier.width(scaledDp(10f)))
                                 Label("Without this, brightness only changes while the dashboard is on screen.", size = 12f)
                             } else Label("Brightness control allowed.", size = 12f, color = C.Ok)
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Label("TEXT SIZE", Modifier.width(scaledDp(150f)), size = 14f)
-                            Choice("SMALL", s.textStep == 0) { a.onEdit { it.copy(textStep = 0) } }
+                            Label("Text size", Modifier.width(scaledDp(150f)), size = 14f)
+                            Choice("Small", s.textStep == 0) { a.onEdit { it.copy(textStep = 0) } }
                             Spacer(Modifier.width(scaledDp(8f)))
-                            Choice("MEDIUM", s.textStep == 1) { a.onEdit { it.copy(textStep = 1) } }
+                            Choice("Medium", s.textStep == 1) { a.onEdit { it.copy(textStep = 1) } }
                             Spacer(Modifier.width(scaledDp(8f)))
-                            Choice("LARGE", s.textStep == 2) { a.onEdit { it.copy(textStep = 2) } }
+                            Choice("Large", s.textStep == 2) { a.onEdit { it.copy(textStep = 2) } }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Label("RECORDING", Modifier.width(scaledDp(150f)), size = 14f)
-                            Toggle("AUTO-RECORD TRIPS", s.autoRecord) { v -> a.onEdit { it.copy(autoRecord = v) } }
+                            Label("Recording", Modifier.width(scaledDp(150f)), size = 14f)
+                            Toggle("Auto-record trips", s.autoRecord) { v -> a.onEdit { it.copy(autoRecord = v) } }
                             Spacer(Modifier.width(scaledDp(10f)))
                             Label("Saves a detailed trip file whenever the engine runs (oldest are deleted).", size = 12f)
                         }
@@ -185,17 +181,17 @@ fun SettingsScreen(
                 DriveCard(places, auth, drive)
                 Card(Modifier.fillMaxWidth()) {
                     Column(verticalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
-                        Label("CALIBRATION AND CONNECTIONS", size = 13f)
+                        Label("Calibration and connections", size = 13f)
                         Row {
-                            Button("FUEL CALIBRATION", onFuelCal)
+                            Button("Fuel calibration", onFuelCal)
                             Spacer(Modifier.width(scaledDp(10f)))
-                            Button("GEAR CALIBRATION", onGearCal)
+                            Button("Gear calibration", onGearCal)
                             Spacer(Modifier.width(scaledDp(10f)))
-                            Button("WI-FI", onWifi)
+                            Button("Wi-Fi", onWifi)
                             Spacer(Modifier.width(scaledDp(10f)))
-                            Button("PHONES (BLUETOOTH)", onPhones)
+                            Button("Phones (Bluetooth)", onPhones)
                             Spacer(Modifier.width(scaledDp(10f)))
-                            Button("FAULT CODES", onFaults)
+                            Button("Fault codes", onFaults)
                         }
                         Label("Everything runs and is saved on this device; nothing has to be uploaded.", size = 12f)
                     }

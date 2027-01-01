@@ -56,7 +56,7 @@ class FuelTracker(
     private var used = store.get("used")?.toDoubleOrNull() ?: 0.0
     private var km = store.get("km")?.toDoubleOrNull() ?: 0.0
     private var calibrating = store.get("calibrating") == "1"
-    private var message = store.get("msg") ?: "Not calibrated yet. Use FUEL CALIBRATION to start."
+    private var message = store.get("msg") ?: "Not calibrated yet. Use Start calibration."
     private var history: List<String> = store.get("hist")?.split('|')?.filter { it.isNotBlank() } ?: emptyList()
     private val trips = ArrayList<TripSummary>(parseTrips(store.get("trips")))
     private var curKm = 0.0

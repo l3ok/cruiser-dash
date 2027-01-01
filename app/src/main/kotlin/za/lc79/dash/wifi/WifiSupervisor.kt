@@ -361,7 +361,7 @@ class WifiSupervisor(private val app: Context, val store: WifiConfigStore) {
                 return
             }
             refusedKey = key
-            legacyRefusedNote = "app cannot manage the radio's saved copy of this hotspot: in the radio's Wi-Fi settings FORGET it, then tap CONNECT NOW"
+            legacyRefusedNote = "app cannot manage the radio's saved copy of this hotspot: in the radio's Wi-Fi settings FORGET it, then tap Connect now"
         }
         suggest(cfg, key)
     }
@@ -388,7 +388,7 @@ class WifiSupervisor(private val app: Context, val store: WifiConfigStore) {
         log.add(
             "addNetwork('${cfg.ssid}') -> $id" + if (id < 0) {
                 "  (refused. Most likely the radio already has this hotspot saved from Settings, and Android 10 only lets an app change " +
-                    "networks it created itself. Fix: FORGET the hotspot in the radio's Wi-Fi settings, then tap CONNECT NOW. Meanwhile trying a network suggestion)"
+                    "networks it created itself. Fix: FORGET the hotspot in the radio's Wi-Fi settings, then tap Connect now. Meanwhile trying a network suggestion)"
             } else "",
         )
         if (id >= 0) { wm.saveConfiguration(); legacyId = id; legacyKey = key }

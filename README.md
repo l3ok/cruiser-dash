@@ -35,9 +35,9 @@ On-device Android dashboard for a 2023 Land Cruiser 79 V8 (1VD-FTV, 5-speed manu
 6. **Favourites and trips from Google Drive (optional).**
    1. In Google Drive create the folders `cruiser/favs` and `cruiser/trips`. Each file is a text, CSV or Google Sheet with one place per line: `Name, latitude, longitude` (for example `Home, -26.1234, 28.0567`).
    2. Everything in `cruiser/favs` is merged into one favourites list. In `cruiser/trips` **each file is one trip**: the file name is the trip name and the lines are its stops, in order.
-   3. In the app open Settings > *Google Drive*, tap **SIGN IN**, pick your Google account in Android's account chooser, then accept Google's read-only Drive screen. Change the folder paths here if you use other names, then **SAVE & SYNC**.
+   3. In the app open Settings > *Google Drive*, tap **Sign in**, pick your Google account in Android's account chooser, then accept Google's read-only Drive screen. Change the folder paths here if you use other names, then **Save & sync**.
    4. Open the navigation screen (tap the strip). **GO** starts Google Maps navigation. Pick a trip in the drop-down, then **NEXT STOP**. On arrival a pop-up offers **ROUTE TO NEXT**.
-   - *If SIGN IN fails:* Google may refuse Drive access to an app it does not know. Create a free Google Cloud project, enable the Drive API, create an OAuth client of type **Android** with package `za.lc79.dash` and the SHA-1 of the key you signed the APK with (`keytool -list -v -keystore ~/.android/debug.keystore -storepass android`), and add your Google account as a test user.
+   - *If Sign in fails:* Google may refuse Drive access to an app it does not know. Create a free Google Cloud project, enable the Drive API, create an OAuth client of type **Android** with package `za.lc79.dash` and the SHA-1 of the key you signed the APK with (`keytool -list -v -keystore ~/.android/debug.keystore -storepass android`), and add your Google account as a test user.
 7. **Calibrate.** Gear calibration (Settings > GEAR CALIBRATION) and fuel calibration (Settings > FUEL CALIBRATION: fill the tank, START, drive, refill, FINISH with the litres) are done on the device.
 
 ## What the car reports (OBD data)
@@ -84,13 +84,13 @@ Google only lets an app read Drive if the app is registered, otherwise sign-in f
 2. *APIs & Services > Library*: enable **Google Drive API**.
 3. *APIs & Services > OAuth consent screen*: user type **External**, fill in an app name and your email, add the scopes `.../auth/drive.readonly` and `.../auth/drive.file`, and add your own Google account under **Test users**. Leave the app in *Testing*.
 4. *APIs & Services > Credentials > Create credentials > OAuth client ID*: type **Android**, package name `za.lc79.dash`, and the SHA-1 fingerprint of the key the APK is signed with (`keytool -list -v -keystore ~/.android/debug.keystore -storepass android`). The released APKs use the SHA-1 `6B:17:16:98:75:6F:E9:79:8B:B6:EC:DF:10:D8:16:B0:1E:2A:11:3B`.
-5. On the radio tap **SIGN IN** again (accept the permission screen again after an update that adds scopes). No app update is needed.
+5. On the radio tap **Sign in** again (accept the permission screen again after an update that adds scopes). No app update is needed.
 6. **Exported logs:** when you tap EXPORT on a log screen the file is saved to Downloads and also uploaded to the Drive folder in Settings > Google Drive > *Logs folder* (default `cruiser/logs`; switch it off with the toggle). A crash record is uploaded by itself. The background recordings (the daily graph recordings and the automatic trip files) are uploaded to `recordings/` and `trips/` inside that folder once each file is finished (every 10 minutes it checks; a few MB a day); **UPLOAD NOW** in Settings sends everything straight away, the day in progress included. Switch it off with the *Auto-upload* toggle. The app only sees Drive folders it created itself, so it makes its own `cruiser/logs`; an existing folder of the same name made by hand is not used.
 
 ## Releases and updating the app
 Releases are published on GitHub as `vN` with the APK attached, and the app updates itself from them.
 - **Publish** (on the machine that holds the signing key): commit, then `scripts/release.sh 27 "what changed"`. It runs the tests, builds the release APK with version number 27, tags `v27` and creates the GitHub release.
-- **Update** (on the radio): Settings > *Software update*. The app checks by itself every 6 hours and the **SET** pill on the dashboard turns into an amber **UPDATE**. Tap **CHECK NOW**, then **DOWNLOAD**, then **INSTALL**. The first time, Android asks you to allow installs from this app.
+- **Update** (on the radio): Settings > *Software update*. The app checks by itself every 6 hours and the settings button on the dashboard gets an amber **Update** badge. Tap **Check now**, then **Download**, then **Install**. The first time, Android asks you to allow installs from this app.
 - **Private repository:** the radio needs a read-only token to see the releases. In GitHub: *Settings > Developer settings > Personal access tokens > Fine-grained tokens*, repository access **only this repository**, permission **Contents: read-only**. Type it into the *Token* field in Settings (it stays on the device). A public repository needs no token.
 - Android only installs an update that is signed with the same key as the installed app, so keep using the same key.
 
@@ -111,6 +111,6 @@ There are none in the repository or in the APK. The Victron MAC and key, the Wi-
 Copyright (C) 2026 l3ok. Cruiser Dash is free software under the **GNU General Public License v3.0** (see `LICENSE`): you may use, change and share it, but any version you distribute must stay open source under the same licence, and comes with no warranty.
 
 - The Toyota and Land Cruiser names and logo belong to Toyota. They are **not** covered by this licence, and this project is not affiliated with or endorsed by Toyota.
-- The Barlow Condensed font (`app/src/main/res/font`) is under its own licence, the SIL Open Font License 1.1.
+- The Saira font (`app/src/main/res/font`) is under its own licence, the SIL Open Font License 1.1 (`licenses/Saira-OFL.txt`).
 - The Android and Compose libraries it uses are Apache 2.0, which is compatible with the GPL v3.
 - It reads data from a car's computer and controls nothing in the vehicle, but do not rely on it for safety; use at your own risk.

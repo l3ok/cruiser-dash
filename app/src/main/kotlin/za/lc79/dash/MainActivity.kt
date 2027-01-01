@@ -174,7 +174,7 @@ class MainActivity : ComponentActivity() {
     private fun installUpdate() {
         val u = vm.updater
         if (!u.canInstall()) {
-            u.note("Allow 'Install unknown apps' for this app, come back, and tap INSTALL again.")
+            u.note("Allow 'Install unknown apps' for this app, come back, and tap Install again.")
             try { startActivity(u.unknownSourcesIntent()) } catch (_: Exception) { u.note("This radio has no 'Install unknown apps' screen.") }
             return
         }

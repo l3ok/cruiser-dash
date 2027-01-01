@@ -70,7 +70,7 @@ class DriveAuth(private val ctx: Context, private val kv: KeyValues, private val
 
     fun refresh() {
         val a = account()
-        _ui.value = AuthUi(a?.name ?: "", listed().size, consented, if (a == null) "No account chosen yet: tap SIGN IN and pick your Google account." else status)
+        _ui.value = AuthUi(a?.name ?: "", listed().size, consented, if (a == null) "No account chosen yet: tap Sign in and pick your Google account." else status)
     }
 
     /** Android's own account picker. */
@@ -99,10 +99,10 @@ class DriveAuth(private val ctx: Context, private val kv: KeyValues, private val
 
     /** Blocking: returns an access token or throws [DriveException] with a message fit for the screen. Call off the main thread. */
     fun token(): String {
-        val a = account() ?: throw DriveException("no Google account chosen yet: tap SIGN IN in Settings")
+        val a = account() ?: throw DriveException("no Google account chosen yet: tap Sign in in Settings")
         val b = try { am.getAuthToken(a, SCOPE, Bundle(), false, null, null).result }
         catch (e: Exception) { log.add("! token: ${e.javaClass.simpleName}: ${e.message}"); throw DriveException(friendly(e.message ?: e.javaClass.simpleName)) }
-        if (b.containsKey(AccountManager.KEY_INTENT)) throw DriveException("Drive access not allowed yet: tap SIGN IN in Settings")
+        if (b.containsKey(AccountManager.KEY_INTENT)) throw DriveException("Drive access not allowed yet: tap Sign in in Settings")
         val t = b.getString(AccountManager.KEY_AUTHTOKEN)
         if (t == null) { log.add("! token: no token, ${b.keySet().joinToString()} ${b.getString(AccountManager.KEY_ERROR_MESSAGE)}"); throw DriveException("Google gave no token: ${b.getString(AccountManager.KEY_ERROR_MESSAGE) ?: "unknown reason"}") }
         return t

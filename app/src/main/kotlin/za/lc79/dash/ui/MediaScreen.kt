@@ -31,7 +31,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -89,25 +88,24 @@ private enum class Ic { PLAY, PAUSE, NEXT, PREV }
 private fun TransportButton(ic: Ic, size: Float, primary: Boolean = false, enabled: Boolean = true, onClick: () -> kotlin.Unit) {
     val d = scaledDp(size)
     Box(
-        Modifier.size(d).clip(CircleShape).background(if (primary) C.Red else Color.Transparent)
-            .border(1.dp, if (primary) C.Red else C.Border, CircleShape).clickable(enabled = enabled) { onClick() },
+        Modifier.size(d).key(on = primary, shape = CircleShape).clickable(enabled = enabled) { onClick() },
         contentAlignment = Alignment.Center,
     ) {
-        val tint = if (!enabled) C.Track else C.Text
-        Canvas(Modifier.size(d * 0.46f)) {
+        val tint = if (!enabled) C.Border else if (primary) C.OnRed else C.Text
+        Canvas(Modifier.size(d * 0.34f)) {
             val w = this.size.width; val h = this.size.height
             fun tri(x0: Float, dir: Float): Path = Path().apply { moveTo(x0, 0f); lineTo(x0 + dir * w * 0.62f, h / 2); lineTo(x0, h); close() }
             when (ic) {
                 Ic.PLAY -> drawPath(Path().apply { moveTo(w * 0.15f, 0f); lineTo(w, h / 2); lineTo(w * 0.15f, h); close() }, tint)
                 Ic.PAUSE -> { drawRect(tint, Offset(w * 0.12f, 0f), androidx.compose.ui.geometry.Size(w * 0.28f, h)); drawRect(tint, Offset(w * 0.6f, 0f), androidx.compose.ui.geometry.Size(w * 0.28f, h)) }
-                Ic.NEXT -> { drawPath(tri(0f, 1f), tint); drawPath(tri(w * 0.38f, 1f), tint); drawRect(tint, Offset(w * 0.92f, 0f), androidx.compose.ui.geometry.Size(w * 0.08f, h)) }
-                Ic.PREV -> { drawPath(tri(w, -1f), tint); drawPath(tri(w * 0.62f, -1f), tint); drawRect(tint, Offset(0f, 0f), androidx.compose.ui.geometry.Size(w * 0.08f, h)) }
+                Ic.NEXT -> { drawPath(tri(0f, 1.2f), tint); drawRect(tint, Offset(w * 0.82f, 0f), androidx.compose.ui.geometry.Size(w * 0.16f, h)) }
+                Ic.PREV -> { drawPath(tri(w, -1.2f), tint); drawRect(tint, Offset(w * 0.02f, 0f), androidx.compose.ui.geometry.Size(w * 0.16f, h)) }
             }
         }
     }
 }
 
-private fun srcName(s: MediaSrc) = when (s) { MediaSrc.RADIO -> "RADIO"; MediaSrc.TUNEIN -> "TUNEIN"; MediaSrc.SPOTIFY -> "SPOTIFY"; MediaSrc.OTHER -> "MEDIA" }
+private fun srcName(s: MediaSrc) = when (s) { MediaSrc.RADIO -> "Radio"; MediaSrc.TUNEIN -> "TuneIn"; MediaSrc.SPOTIFY -> "Spotify"; MediaSrc.OTHER -> "Media" }
 
 private fun mmss(ms: Long): String { val s = (ms / 1000).coerceAtLeast(0); return "${s / 60}:${"%02d".format(s % 60)}" }
 
@@ -125,7 +123,7 @@ private fun Thumb(bmp: android.graphics.Bitmap?, url: String, fallback: String, 
         if (bmp == null && url.isNotBlank()) value = za.lc79.dash.media.ImageCache.load(url)
     }
     val d = scaledDp(size)
-    Box(Modifier.size(d).clip(RoundedCornerShape(scaledDp(8f))).background(C.Track), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(d).clip(RoundedCornerShape(scaledDp(13f))).background(C.Key), contentAlignment = Alignment.Center) {
         val b = bmp ?: loaded
         if (b != null) Image(b.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         else Text(fallback, color = C.Dim, fontSize = scaledSp(size * 0.36f), fontFamily = Cond)
@@ -139,8 +137,8 @@ private fun quickPicks(src: MediaSrc, tw: za.lc79.dash.media.TwUi, tune: TuneInU
     MediaSrc.RADIO -> tw.found.ifEmpty { tw.presets }.take(4).map { st -> Triple(st.name.ifBlank { tw.freqText(st.freq, st.band) }, st.freq == tw.freq) { a.onTwTune(st.freq) } }
     MediaSrc.TUNEIN -> tune.favourites.take(4).map { st -> Triple(st.name, st.id == stream.station?.id) { a.onPlayStation(st) } }
     MediaSrc.SPOTIFY -> if (!sp.loggedIn) emptyList() else
-        listOf(Triple("SHUFFLE", sp.shuffleOn, a.onSpShuffle)) +
-            if (sp.playlists.isEmpty()) listOf(Triple("LOAD MY PLAYLISTS", false, a.onSpPlaylists)) else sp.playlists.take(3).map { p -> Triple(p.name, p.uri == sp.playlistUri) { a.onSpPlay(p) } }
+        listOf(Triple("Shuffle", sp.shuffleOn, a.onSpShuffle)) +
+            if (sp.playlists.isEmpty()) listOf(Triple("Load my playlists", false, a.onSpPlaylists)) else sp.playlists.take(3).map { p -> Triple(p.name, p.uri == sp.playlistUri) { a.onSpPlay(p) } }
     MediaSrc.OTHER -> emptyList()
 }
 
@@ -153,12 +151,12 @@ fun MediaStrip(
     var hint by remember { mutableStateOf("") }
     val fmMode = fmActive(selected, tw, now)
     val shown = if (fmMode) MediaSrc.RADIO else if (now.active) now.src else selected
-    Card(modifier, padding = 8f) {
+    Card(modifier, padding = 13f) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(scaledDp(6f))) {
-            Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                Thumb(if (fmMode) null else now.art, if (fmMode) "" else if (now.src == MediaSrc.TUNEIN) stream.station?.image.orEmpty() else "", srcGlyph(shown), 52f)
-                Spacer(Modifier.width(scaledDp(10f)))
-                Column(Modifier.weight(1f).clickable { onOpenNow() }) {
+            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) { val room = maxHeight.value / LocalScale.current; Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                Thumb(if (fmMode) null else now.art, if (fmMode) "" else if (now.src == MediaSrc.TUNEIN) stream.station?.image.orEmpty() else "", srcGlyph(shown), minOf(71f, room))
+                Spacer(Modifier.width(scaledDp(13f)))
+                Column(Modifier.weight(1f).clickable { onOpenNow() }.fit(wrap = true)) {
                     val line1 = when {
                         hint.isNotEmpty() -> hint
                         fmMode -> fmLine(tw)
@@ -167,31 +165,31 @@ fun MediaStrip(
                         !now.access -> "Allow access to see what is playing"
                         else -> "Nothing playing"
                     }
-                    Text(line1, color = C.Text, fontSize = scaledSp(18f), fontFamily = Cond, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(line1, color = C.Text, fontSize = scaledSp(19f), fontFamily = Cond, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val line2 = when {
-                        fmMode -> "device radio"
+                        fmMode -> "Device radio"
                         now.active -> listOf(now.artist, now.appName).filter { it.isNotBlank() }.distinct().joinToString(" · ")
-                        else -> "pick a source below"
+                        else -> "Pick a source below"
                     }
-                    Text(line2, color = C.Dim, fontSize = scaledSp(13f), fontFamily = Cond, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(line2, color = C.Dim, fontSize = scaledSp(12.6f), fontFamily = Cond, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                if (!now.access && !fmMode) { Button("ALLOW") { a.onAllowAccess() }; Spacer(Modifier.width(scaledDp(6f))) }
-                TransportButton(Ic.PREV, 46f) { if (fmMode) a.onTwSeek(false) else a.onPrev() }
+                if (!now.access && !fmMode) { Button("Allow") { a.onAllowAccess() }; Spacer(Modifier.width(scaledDp(6f))) }
+                TransportButton(Ic.PREV, minOf(45f, room)) { if (fmMode) a.onTwSeek(false) else a.onPrev() }
                 Spacer(Modifier.width(scaledDp(6f)))
                 val playing = if (fmMode) tw.audioOn else now.playing
-                TransportButton(if (playing) Ic.PAUSE else Ic.PLAY, 52f, primary = true) { if (fmMode) { if (tw.audioOn) a.onTwOff() else a.onTwResume() } else a.onPlayPause() }
+                TransportButton(if (playing) Ic.PAUSE else Ic.PLAY, minOf(56f, room), primary = true) { if (fmMode) { if (tw.audioOn) a.onTwOff() else a.onTwResume() } else a.onPlayPause() }
                 Spacer(Modifier.width(scaledDp(6f)))
-                TransportButton(Ic.NEXT, 46f) { if (fmMode) a.onTwSeek(true) else a.onNext() }
-            }
+                TransportButton(Ic.NEXT, minOf(45f, room)) { if (fmMode) a.onTwSeek(true) else a.onNext() }
+            } }
             if (!fmMode && now.durationMs > 0 && now.positionMs >= 0) TrackBar(now)
             val picks = quickPicks(shown, tw, tune, sp, stream, a)
             if (picks.isNotEmpty()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(scaledDp(6f))) {
-                for ((text, on, go) in picks) Chip(text, Modifier.weight(1f), on, go)
+                for ((text, on, go) in picks) Chip(text, Modifier.weight(1f), on, 36f, go)
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(scaledDp(6f)), verticalAlignment = Alignment.CenterVertically) {
-                for (s in listOf(MediaSrc.RADIO, MediaSrc.TUNEIN, MediaSrc.SPOTIFY)) Chip(srcName(s), Modifier.weight(1f), shown == s) { hint = a.onSwitch(s).orEmpty(); if (hint.isNotEmpty()) onOpen() }
-                Chip("MORE") { onOpen() }
-            }
+            Segmented(
+                listOf(MediaSrc.RADIO, MediaSrc.TUNEIN, MediaSrc.SPOTIFY).map { s -> Triple(srcName(s), shown == s) { hint = a.onSwitch(s).orEmpty(); if (hint.isNotEmpty()) onOpen() } } + Triple("More", false, onOpen),
+                Modifier.fillMaxWidth(), 35f,
+            )
         }
     }
 }
@@ -212,20 +210,20 @@ private fun TrackBar(now: NowPlaying) {
 }
 
 // ---------------------------------------------------------------------------------------------- full screen
-private enum class Tab(val label: String) { NOW("NOW PLAYING"), RADIO("RADIO"), TUNEIN("TUNEIN"), SPOTIFY("SPOTIFY") }
+private enum class Tab(val label: String) { NOW("Now playing"), RADIO("Radio"), TUNEIN("TuneIn"), SPOTIFY("Spotify") }
 
 @Composable
 fun MediaScreen(
     now: NowPlaying, selected: MediaSrc, tune: TuneInUi, stream: StreamUi, sp: SpotifyUi, radio: RadioUi, a: MediaActions, tw: za.lc79.dash.media.TwUi = za.lc79.dash.media.TwUi(), forceNow: Boolean = false, onClose: () -> kotlin.Unit,
 ) {
     var tab by remember { mutableStateOf(if (forceNow) Tab.NOW else when (if (now.active) now.src else selected) { MediaSrc.RADIO -> Tab.RADIO; MediaSrc.TUNEIN -> Tab.TUNEIN; MediaSrc.SPOTIFY -> Tab.SPOTIFY; else -> Tab.NOW }) }
-    BoxWithConstraints(Modifier.fillMaxSize().background(C.Bg)) {
+    BoxWithConstraints(Modifier.fillMaxSize().screenBg()) {
         val scale = minOf(maxWidth.value / 960f, maxHeight.value / 540f)
         CompositionLocalProvider(LocalScale provides scale) {
             Column(Modifier.fillMaxSize().padding(scaledDp(12f)), verticalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
                     for (t in Tab.values()) Choice(t.label, tab == t) { tab = t }
-                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End) { Button("CLOSE", onClose) }
+                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End) { Button("Close", onClose) }
                 }
                 if (tab != Tab.NOW) MiniNow(now, selected, tw, a)
                 Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -244,7 +242,7 @@ fun MediaScreen(
 @Composable
 private fun MiniNow(now: NowPlaying, selected: MediaSrc, tw: za.lc79.dash.media.TwUi, a: MediaActions) {
     val fm = fmActive(selected, tw, now)
-    Card(Modifier.fillMaxWidth(), padding = 6f) {
+    Card(Modifier.fillMaxWidth(), padding = 10f) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(if (fm) fmLine(tw) else if (now.active) now.title.ifBlank { now.appName } else "Nothing playing", color = C.Text, fontSize = scaledSp(15f), fontFamily = Cond, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -263,15 +261,15 @@ private fun NowTab(now: NowPlaying, a: MediaActions) {
     var clock by remember { mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
     LaunchedEffect(now.playing) { while (true) { clock = android.os.SystemClock.elapsedRealtime(); delay(500) } }
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(scaledDp(16f))) {
-        Box(Modifier.fillMaxHeight().aspectRatio(1f).clip(RoundedCornerShape(scaledDp(12f))).background(C.Card).border(1.dp, C.Border, RoundedCornerShape(scaledDp(12f))), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxHeight().aspectRatio(1f).clip(RoundedCornerShape(scaledDp(18f))).background(C.CardFill).border(1.dp, C.CardEdge, RoundedCornerShape(scaledDp(18f))), contentAlignment = Alignment.Center) {
             if (now.art != null) Image(now.art.asImageBitmap(), "cover art", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            else Label(if (now.active) srcName(now.src) else "NO MEDIA", size = 18f)
+            else Label(if (now.active) srcName(now.src) else "No media", size = 18f)
         }
         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
             if (!now.access) {
                 Card(Modifier.fillMaxWidth()) { Row(verticalAlignment = Alignment.CenterVertically) {
                     Label("To show and control what other apps play, allow notification access.", Modifier.weight(1f), size = 13f, color = C.Warn)
-                    Button("ALLOW") { a.onAllowAccess() }
+                    Button("Allow") { a.onAllowAccess() }
                 } }
             }
             Text(if (now.active) now.title.ifBlank { now.appName } else "Nothing playing", color = C.Text, fontSize = scaledSp(30f), fontFamily = Cond, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -295,7 +293,7 @@ private fun NowTab(now: NowPlaying, a: MediaActions) {
                 TransportButton(Ic.NEXT, 64f, enabled = now.canNext) { a.onNext() }
             }
             if (now.queue.isNotEmpty()) {
-                Label("QUEUE / STATIONS FROM ${now.appName.uppercase()}", size = 12f)
+                Label("Queue / stations from ${now.appName}", size = 12f)
                 LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
                     items(now.queue.size) { i -> Row(Modifier.fillMaxWidth().clickable { a.onQueueItem(i) }.padding(vertical = scaledDp(6f))) { Text(now.queue[i], color = C.Text, fontSize = scaledSp(15f), fontFamily = Cond) } }
                 }
@@ -329,8 +327,8 @@ private fun ListRow(title: String, sub: String, trailing: @Composable () -> kotl
 private fun SpTrackRow(it: SpItem, onPlay: () -> kotlin.Unit, onRadio: () -> kotlin.Unit) {
     ListRow(it.name, it.sub.ifBlank { it.kind }, {
         Row(horizontalArrangement = Arrangement.spacedBy(scaledDp(6f)), verticalAlignment = Alignment.CenterVertically) {
-            Button("RADIO", onRadio)
-            Button("PLAY", onPlay)
+            Button("Radio", onRadio)
+            Button("Play", onPlay)
         }
     }, image = it.image) { onPlay() }
 }
@@ -341,7 +339,7 @@ private fun SearchBar(value: String, onChange: (String) -> kotlin.Unit, hint: St
         val kb = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
         val focus = androidx.compose.ui.platform.LocalFocusManager.current
         TextBox(value, onChange, hint, Modifier.weight(1f), onDone = onGo)
-        Button(if (busy) "…" else "SEARCH") { kb?.hide(); focus.clearFocus(); onGo() }
+        Button(if (busy) "…" else "Search") { kb?.hide(); focus.clearFocus(); onGo() }
         extra()
     }
 }
@@ -354,18 +352,18 @@ private fun RadioTab(now: NowPlaying, radio: RadioUi, a: MediaActions, tw: za.lc
         if (tw.available) FmTuner(tw, a)
         else Card(Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(scaledDp(6f))) {
-                Label("DEVICE RADIO (FM TUNER)", size = 14f, color = C.Text)
+                Label("Device radio (FM tuner)", size = 14f, color = C.Text)
                 Label(tw.status.ifBlank { "Connecting to the tuner…" }, size = 13f, color = C.Warn)
-                Label(if (radio.tunerPkg != null) "Factory tuner app: ${radio.tunerPkg}" else "No tuner app found yet. Settings → Debug → RADIO PROBE.", size = 12f)
-                if (radio.tunerPkg != null) Row(horizontalArrangement = Arrangement.spacedBy(scaledDp(8f))) { Button("OPEN TUNER APP", a.onOpenRadio) }
+                Label(if (radio.tunerPkg != null) "Factory tuner app: ${radio.tunerPkg}" else "No tuner app found yet. Settings → Debug → Radio probe.", size = 12f)
+                if (radio.tunerPkg != null) Row(horizontalArrangement = Arrangement.spacedBy(scaledDp(8f))) { Button("Open tuner app", a.onOpenRadio) }
             }
         }
         val tunerQueue = if (now.src == MediaSrc.RADIO) now.queue else emptyList()
         if (tunerQueue.isNotEmpty()) {
             Card(Modifier.fillMaxWidth()) {
                 Column {
-                    Label("STATIONS FROM THE TUNER APP", size = 13f)
-                    tunerQueue.forEachIndexed { i, n -> ListRow(n, "", { Button("TUNE") { a.onQueueItem(i) } }) { a.onQueueItem(i) } }
+                    Label("Stations from the tuner app", size = 13f)
+                    tunerQueue.forEachIndexed { i, n -> ListRow(n, "", { Button("Tune") { a.onQueueItem(i) } }) { a.onQueueItem(i) } }
                 }
             }
         }
@@ -378,29 +376,29 @@ private fun TuneInTab(t: TuneInUi, s: StreamUi, a: MediaActions) {
     var q by remember { mutableStateOf(t.query) }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
         SearchBar(q, { q = it }, "Search TuneIn stations, e.g. Jacaranda, 947, Kfm", t.busy, { a.onTuneSearch(q) }) {
-            if (t.results.isNotEmpty()) Button("CLEAR") { q = ""; a.onTuneClear() }
+            if (t.results.isNotEmpty()) Button("Clear") { q = ""; a.onTuneClear() }
         }
         if (s.station != null) {
-            Card(Modifier.fillMaxWidth(), padding = 6f) {
+            Card(Modifier.fillMaxWidth(), padding = 10f) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(s.station.name, color = C.Text, fontSize = scaledSp(16f), fontFamily = Cond, maxLines = 1)
                         Label(when { s.error.isNotEmpty() -> s.error; s.loading -> "connecting…"; s.track.isNotBlank() -> s.track; s.playing -> "playing"; else -> "paused" }, size = 12f, color = if (s.error.isNotEmpty()) C.Warn else C.Dim)
                     }
-                    Button("STOP", a.onStopStream)
+                    Button("Stop", a.onStopStream)
                 }
             }
         }
         if (t.message.isNotBlank()) Label(t.message, size = 13f, color = C.Warn)
         val list = if (t.results.isNotEmpty()) t.results else t.favourites
-        Label(if (t.results.isNotEmpty()) "RESULTS" else if (t.favourites.isNotEmpty()) "FAVOURITES" else "SEARCH FOR A STATION, THEN TAP ★ TO KEEP IT HERE", size = 12f)
+        Label(if (t.results.isNotEmpty()) "Results" else if (t.favourites.isNotEmpty()) "Favourites" else "Search for a station, then tap ★ to keep it here", size = 12f)
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             items(list, key = { it.id }) { st ->
                 val fav = t.favourites.any { it.id == st.id }
                 ListRow(st.name, st.sub, {
                     Row(horizontalArrangement = Arrangement.spacedBy(scaledDp(8f)), verticalAlignment = Alignment.CenterVertically) {
                         Text(if (fav) "★" else "☆", color = if (fav) C.Red else C.Dim, fontSize = scaledSp(26f), modifier = Modifier.clickable { a.onToggleFav(st) }.padding(horizontal = scaledDp(8f)))
-                        Button("PLAY") { a.onPlayStation(st) }
+                        Button("Play") { a.onPlayStation(st) }
                     }
                 }, image = st.image) { a.onPlayStation(st) }
             }
@@ -418,15 +416,15 @@ private fun SpotifyTab(sp: SpotifyUi, a: MediaActions) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
             Card(Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(scaledDp(6f))) {
-                    Label("CONNECT SPOTIFY (ONE-TIME SETUP)", size = 14f, color = C.Text)
+                    Label("Connect Spotify (one-time setup)", size = 14f, color = C.Text)
                     Label("1. On a phone or PC open developer.spotify.com/dashboard and create an app (any name).", size = 13f)
                     Label("2. In the app settings add this Redirect URI exactly:  ${za.lc79.dash.media.SpotifyAuth.REDIRECT}", size = 13f)
                     Label("3. Under User Management add your own Spotify account email.", size = 13f)
                     Label("4. Copy the app's Client ID here. Playing needs Spotify Premium and the Spotify app on this radio.", size = 13f)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
                         TextBox(client, { client = it }, "Client ID", Modifier.weight(1f))
-                        Button("SAVE") { a.onSpClient(client) }
-                        Button("LOG IN") { a.onSpClient(client); loginUrl = a.onSpLoginUrl() }
+                        Button("Save") { a.onSpClient(client) }
+                        Button("Log in") { a.onSpClient(client); loginUrl = a.onSpLoginUrl() }
                     }
                     if (!sp.installed) Label("The Spotify app is not installed on this radio, so playback has nowhere to go.", size = 13f, color = C.Warn)
                     if (sp.message.isNotBlank()) Label(sp.message, size = 13f, color = C.Warn)
@@ -436,30 +434,30 @@ private fun SpotifyTab(sp: SpotifyUi, a: MediaActions) {
     } else {
         var showDevices by remember { mutableStateOf(false) }
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
-            SearchBar(q, { q = it }, "Search Spotify: songs, playlists, albums, artists", sp.busy, { a.onSpSearch(q) }) { Button("MY PLAYLISTS", a.onSpPlaylists) }
+            SearchBar(q, { q = it }, "Search Spotify: songs, playlists, albums, artists", sp.busy, { a.onSpSearch(q) }) { Button("My playlists", a.onSpPlaylists) }
             Row(horizontalArrangement = Arrangement.spacedBy(scaledDp(8f)), verticalAlignment = Alignment.CenterVertically) {
                 Label("Logged in as ${sp.user.ifBlank { "Spotify" }}", size = 12f, modifier = Modifier.weight(1f))
-                Button(if (sp.shuffleOn) "SHUFFLE: ON" else "SHUFFLE: OFF", a.onSpShuffle)
-                Button(if (showDevices) "HIDE PLAYERS" else "PLAYERS") { showDevices = !showDevices; if (showDevices) a.onSpDevices() }
-                Button("LOG OUT", a.onSpLogout)
+                Button(if (sp.shuffleOn) "Shuffle: on" else "Shuffle: off", a.onSpShuffle)
+                Button(if (showDevices) "Hide players" else "Players") { showDevices = !showDevices; if (showDevices) a.onSpDevices() }
+                Button("Log out", a.onSpLogout)
             }
             if (sp.message.isNotBlank()) Label(sp.message, size = 13f, color = C.Warn)
             if (showDevices && sp.devices.isNotEmpty()) {
-                Card(Modifier.fillMaxWidth(), padding = 6f) {
+                Card(Modifier.fillMaxWidth(), padding = 10f) {
                     Column {
-                        Label("PICK THE PLAYER THAT IS THIS RADIO", size = 12f)
-                        sp.devices.forEach { d -> ListRow(d.name, d.type + if (d.name == sp.savedDevice) " · selected" else if (d.active) " · active" else "", { Button("USE") { a.onSpChoose(d) } }) { a.onSpChoose(d) } }
+                        Label("Pick the player that is this radio", size = 12f)
+                        sp.devices.forEach { d -> ListRow(d.name, d.type + if (d.name == sp.savedDevice) " · selected" else if (d.active) " · active" else "", { Button("Use") { a.onSpChoose(d) } }) { a.onSpChoose(d) } }
                     }
                 }
             }
             val songs = sp.playlistTracks.isNotEmpty()
             val list = if (songs) sp.playlistTracks else if (sp.results.isNotEmpty()) sp.results else sp.playlists
-            Label(if (songs) "SONGS · ${sp.playlistName.uppercase()}" else if (sp.results.isNotEmpty()) "SEARCH RESULTS" else if (sp.playlists.isNotEmpty()) "YOUR PLAYLISTS" else "SEARCH, OR TAP MY PLAYLISTS", size = 12f)
+            Label(if (songs) "Songs · ${sp.playlistName}" else if (sp.results.isNotEmpty()) "Search results" else if (sp.playlists.isNotEmpty()) "Your playlists" else "Search, or tap my playlists", size = 12f)
             LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
                 items(list.size) { i ->
                     val it = list[i]
                     if (it.kind == "track") SpTrackRow(it, onPlay = { if (songs) a.onSpPlaylistTrack(it) else a.onSpPlay(it) }, onRadio = { a.onSpRadio(it) })
-                    else ListRow(it.name, it.sub.ifBlank { it.kind }, { Button("PLAY") { a.onSpPlay(it) } }, image = it.image) { a.onSpPlay(it) }
+                    else ListRow(it.name, it.sub.ifBlank { it.kind }, { Button("Play") { a.onSpPlay(it) } }, image = it.image) { a.onSpPlay(it) }
                 }
             }
         }
@@ -482,9 +480,9 @@ private fun SpotifyLogin(url: String, onRedirect: (String) -> Boolean, onClose: 
                     Text("Spotify login", color = C.Text, fontSize = 16.sp)
                     Text("$status · $engine", color = C.Dim, fontSize = 11.sp, maxLines = 2)
                 }
-                Text("OPEN IN BROWSER", color = C.Text, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, C.Red, RoundedCornerShape(50)).clickable { onBrowser() }.padding(horizontal = 16.dp, vertical = 6.dp))
+                Text("Open in browser", color = C.Text, fontSize = 14.sp, modifier = Modifier.key().clickable { onBrowser() }.padding(horizontal = 16.dp, vertical = 6.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("CANCEL", color = C.Text, fontSize = 14.sp, modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, C.Red, RoundedCornerShape(50)).clickable { onClose() }.padding(horizontal = 16.dp, vertical = 6.dp))
+                Text("Cancel", color = C.Text, fontSize = 14.sp, modifier = Modifier.key().clickable { onClose() }.padding(horizontal = 16.dp, vertical = 6.dp))
             }
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
@@ -526,7 +524,7 @@ private fun FmTuner(tw: za.lc79.dash.media.TwUi, a: MediaActions) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(scaledDp(10f))) {
                 for ((i, n) in listOf("FM1", "FM2", "AM").withIndex()) Choice(n, tw.band == i) { a.onTwBand(i) }
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                    Label(if (tw.searching) "SEARCHING…" else "signal ${tw.signal}", size = 12f)
+                    Label(if (tw.searching) "Searching…" else "signal ${tw.signal}", size = 12f)
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(scaledDp(10f))) {
@@ -538,19 +536,19 @@ private fun FmTuner(tw: za.lc79.dash.media.TwUi, a: MediaActions) {
                 TransportButton(Ic.NEXT, 52f) { a.onTwSeek(true) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(scaledDp(8f)), verticalAlignment = Alignment.CenterVertically) {
-                Button("STEP −") { a.onTwStep(false) }; Button("STEP +") { a.onTwStep(true) }
-                Button(if (tw.scanning) "STOP SCAN" else "SCAN STATIONS") { if (tw.scanning) a.onTwStopScan() else a.onTwScan() }
-                Button("AUTO-STORE") { a.onTwAuto() }
-                Button("RADIO OFF") { a.onTwOff() }
+                Button("Step −") { a.onTwStep(false) }; Button("Step +") { a.onTwStep(true) }
+                Button(if (tw.scanning) "Stop scan" else "Scan stations") { if (tw.scanning) a.onTwStopScan() else a.onTwScan() }
+                Button("Auto-store") { a.onTwAuto() }
+                Button("Radio off") { a.onTwOff() }
                 if (tw.scanNote.isNotBlank()) Label(tw.scanNote, size = 12f, color = C.Warn)
             }
             val list = if (tw.found.isNotEmpty()) tw.found else tw.presets
             if (list.isNotEmpty()) {
-                Label(if (tw.found.isNotEmpty()) "STATIONS FOUND (TAP TO TUNE)" else "STORED PRESETS", size = 12f)
+                Label(if (tw.found.isNotEmpty()) "Stations found (tap to tune)" else "Stored presets", size = 12f)
                 list.chunked(2).forEach { row ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(scaledDp(10f))) {
                         row.forEach { st ->
-                            Row(Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).border(1.dp, if (st.freq == tw.freq) C.Red else C.Border, RoundedCornerShape(8.dp)).clickable { a.onTwTune(st.freq) }.padding(horizontal = scaledDp(10f), vertical = scaledDp(8f)), verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.weight(1f).listRow(st.freq == tw.freq).clickable { a.onTwTune(st.freq) }.padding(horizontal = scaledDp(10f), vertical = scaledDp(8f)), verticalAlignment = Alignment.CenterVertically) {
                                 Text(fmt(st.freq, st.band), color = C.Text, fontSize = scaledSp(18f), fontFamily = Cond)
                                 Spacer(Modifier.width(scaledDp(10f)))
                                 Text(st.name.ifBlank { "—" }, color = C.Dim, fontSize = scaledSp(15f), fontFamily = Cond, maxLines = 1)

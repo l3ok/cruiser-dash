@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -43,7 +42,7 @@ class ExportActions(
 
 internal fun sizeText(bytes: Long) = if (bytes >= 1_000_000) String.format(Locale.US, "%.1f MB", bytes / 1_048_576.0) else "${(bytes + 1023) / 1024} KB"
 
-private enum class Show(val label: String) { LIKELY("LIKELY USEFUL"), APPS("ALL APPS"), FILES("SYSTEM FILES"), PICKED("SELECTED") }
+private enum class Show(val label: String) { LIKELY("Likely useful"), APPS("All apps"), FILES("System files"), PICKED("Selected") }
 
 /** Tick what to send to Drive. Nothing is selected to begin with. */
 @Composable
@@ -58,16 +57,16 @@ fun ExportScreen(ui: ExportUi, a: ExportActions, onClose: () -> kotlin.Unit) {
         else when (show) { Show.LIKELY -> i.likely; Show.APPS -> i.group == ExportGroup.APP; Show.FILES -> i.group == ExportGroup.FILE; Show.PICKED -> i.id in picked }
     }
     val total = ui.items.filter { it.id in picked }.sumOf { it.size }
-    BoxWithConstraints(Modifier.fillMaxSize().background(C.Bg)) {
+    BoxWithConstraints(Modifier.fillMaxSize().screenBg()) {
         val scale = minOf(maxWidth.value / 960f, maxHeight.value / 540f)
         CompositionLocalProvider(LocalScale provides scale) {
             Column(Modifier.fillMaxSize().padding(scaledDp(14f)), verticalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
-                    Label("EXPORT SYSTEM FILES", size = 16f, color = C.Text)
+                    Label("Export system files", size = 16f, color = C.Text)
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(scaledDp(8f), Alignment.End)) {
-                        if (ui.running) Button("STOP", a.onStop)
-                        else Button("EXPORT SELECTED (${picked.size} · ${sizeText(total)})") { a.onExport(picked, report) }
-                        Button("CLOSE", onClose)
+                        if (ui.running) Button("Stop", a.onStop)
+                        else Button("Export selected (${picked.size} · ${sizeText(total)})") { a.onExport(picked, report) }
+                        Button("Close", onClose)
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
@@ -75,9 +74,9 @@ fun ExportScreen(ui: ExportUi, a: ExportActions, onClose: () -> kotlin.Unit) {
                     TextBox(search, { search = it }, "search all", Modifier.weight(1f))
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
-                    Toggle("BOOT / SYSTEM REPORT", report) { report = it }
-                    Button("SELECT ALL SHOWN (${visible.size})") { picked = picked + visible.map { it.id } }
-                    Button("CLEAR") { picked = emptySet() }
+                    Toggle("Boot / system report", report) { report = it }
+                    Button("Select all shown (${visible.size})") { picked = picked + visible.map { it.id } }
+                    Button("Clear") { picked = emptySet() }
                 }
                 if (ui.message.isNotEmpty()) Label(ui.message, size = 12f, color = C.Warn)
                 if (ui.loading) Label("Listing files…", size = 13f)
@@ -94,7 +93,7 @@ fun ExportScreen(ui: ExportUi, a: ExportActions, onClose: () -> kotlin.Unit) {
 private fun ExportRow(item: ExportItem, on: Boolean, onToggle: () -> kotlin.Unit) {
     val shape = RoundedCornerShape(scaledDp(8f))
     Row(
-        Modifier.fillMaxWidth().clip(shape).background(C.Card).border(1.dp, if (on) C.Red else C.Border, shape).clickable { onToggle() }.padding(scaledDp(9f)),
+        Modifier.fillMaxWidth().listRow(on).clickable { onToggle() }.padding(scaledDp(9f)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(scaledDp(22f)).clip(RoundedCornerShape(scaledDp(5f))).background(if (on) C.Red else C.Track), contentAlignment = Alignment.Center) {

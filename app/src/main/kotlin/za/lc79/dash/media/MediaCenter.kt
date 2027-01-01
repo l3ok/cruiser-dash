@@ -83,7 +83,7 @@ class MediaCenter(private val app: Context, private val scope: CoroutineScope, p
             MediaSrc.RADIO -> {
                 stream.pause(); hub.pauseOthers(tunerPkg)
                 if (tw.open() == null) tw.resume()
-                else if (!openRadioApp()) return "No radio app found. Open the RADIO tab and tap PROBE."
+                else if (!openRadioApp()) return "No radio app found. Use Radio probe under Settings, Debug."
             }
             MediaSrc.OTHER -> {}
         }

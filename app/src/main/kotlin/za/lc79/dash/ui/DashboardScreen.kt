@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.Composable
@@ -52,6 +55,9 @@ import za.lc79.dash.wifi.WifiUi
 
 private fun f1(x: Float) = String.format(Locale.US, "%.1f", x)
 private const val NA = "--"
+
+/** Tiles that turn into a graph when tapped. */
+enum class Graph { FUEL, BOOST, COOLANT }
 
 @Composable
 fun DashboardScreen(
@@ -119,7 +125,10 @@ fun DashboardScreen(
     onVolume: (Boolean) -> kotlin.Unit = {},
     onVolumeShown: () -> kotlin.Unit = {},
     volumeOpen: Boolean = false,
+    graphsOpen: Set<Graph> = emptySet(),
 ) {
+    var graphs by remember { mutableStateOf(graphsOpen) }           // tiles that show their last two minutes; kept here so other screens do not reset it
+    val onGraph: (Graph) -> kotlin.Unit = { graphs = if (it in graphs) graphs - it else graphs + it }
     var screen by remember { mutableStateOf(startScreen) }          // 10 media, 0 dashboard, 1 OBD log, 2 fuel, 3 Wi-Fi, 4 settings, 5 gear calibration, 6 trips, 7 navigation (favourites + holiday), 8 navigation log, 9 fault codes, 11 phones, 12 export
     var mediaForceNow by remember { mutableStateOf(false) }
     if (screen == 10) {
@@ -171,7 +180,7 @@ fun DashboardScreen(
         WifiScreen(wifi, wifiCfg, wifiLog, wifiActions, wifiNearby) { screen = 0 }
         return
     }
-    BoxWithConstraints(Modifier.fillMaxSize().background(C.Bg)) {
+    BoxWithConstraints(Modifier.fillMaxSize().screenBg()) {
         val scale = minOf(maxWidth.value / 960f, maxHeight.value / 540f)
         CompositionLocalProvider(LocalScale provides scale) {
             val gap = scaledDp(10f)
@@ -184,11 +193,11 @@ fun DashboardScreen(
                 Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(gap)) {
                         NavStrip(nav, navAccess, navActions, Modifier.weight(0.85f).fillMaxWidth(), connected = navListening, places = places, pa = placesActions) { screen = 7 }
-                        FuelBatteryCard(state.engine, state.battery, history, Modifier.weight(1f).fillMaxWidth(), onTrips = { screen = 6 }, onEcon = {
+                        FuelBatteryCard(state.engine, state.battery, history, Modifier.weight(1f).fillMaxWidth(), graph = Graph.FUEL in graphs, onGraph = { onGraph(Graph.FUEL) }, onTrips = { screen = 6 }, onEcon = {
                             settingsActions.onEdit { it.copy(units = it.units.copy(econ = if (it.units.econ == za.lc79.dash.settings.EconUnit.L100) za.lc79.dash.settings.EconUnit.KML else za.lc79.dash.settings.EconUnit.L100)) }
                         }) { screen = 2 }
                     }
-                    EngineColumn(state.engine, history, Modifier.weight(1f).fillMaxHeight()) { m ->
+                    EngineColumn(state.engine, history, Modifier.weight(1f).fillMaxHeight(), graphs, onGraph) { m ->
                         MediaStrip(mediaNow, mediaSelected, mediaActions, m, twUi, streamUi, tuneUi, spotifyUi, onOpenNow = { mediaForceNow = true; screen = 10 }) { screen = 10 }
                     }
                 }
@@ -208,12 +217,12 @@ private fun VolumeCorner(v: za.lc79.dash.audio.VolumeUi, open: Boolean, onStep: 
         Box(modifier.width(scaledDp(130f)).height(scaledDp(110f)).pointerInput(Unit) { detectTapGestures { shown = true; onShown() } })
         return
     }
-    Box(modifier.padding(scaledDp(12f)).clip(RoundedCornerShape(scaledDp(12f))).background(C.Bg)) {
+    Box(modifier.padding(scaledDp(12f)).clip(RoundedCornerShape(scaledDp(18f))).background(C.Bg)) {
         Card(Modifier.width(scaledDp(330f)).height(scaledDp(100f)).pointerInput(Unit) { detectTapGestures { taps++ } }, padding = 10f) {
             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(scaledDp(12f))) {
                 VolumeKey("−") { taps++; onStep(false) }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(scaledDp(5f))) {
-                    Label(if (v.muted) "MUTED" else "VOLUME", size = 12f)
+                    Label(if (v.muted) "Muted" else "Volume", size = 12f)
                     Num(v.level?.toString() ?: NA, 34f)
                     SegBar((v.level ?: 0) / za.lc79.dash.audio.MAX_VOLUME.toFloat(), C.Red, Modifier.fillMaxWidth().height(scaledDp(7f)), segments = 15)
                 }
@@ -225,57 +234,104 @@ private fun VolumeCorner(v: za.lc79.dash.audio.VolumeUi, open: Boolean, onStep: 
 
 @Composable
 private fun VolumeKey(text: String, onClick: () -> kotlin.Unit) {
-    Box(Modifier.width(scaledDp(76f)).fillMaxHeight().clip(RoundedCornerShape(scaledDp(10f))).background(C.Track).clickable { onClick() }, contentAlignment = Alignment.Center) { Num(text, 40f) }
+    Box(Modifier.width(scaledDp(76f)).fillMaxHeight().key(shape = RoundedCornerShape(scaledDp(14f))).clickable { onClick() }, contentAlignment = Alignment.Center) { Num(text, 40f) }
 }
 
 @Composable
 private fun TopStrip(s: DashboardState, bt: BtStatus, trip: TripStatus, wifi: WifiUi, phone: za.lc79.dash.phone.PhoneUi, onOpenLog: () -> kotlin.Unit, onOpenWifi: () -> kotlin.Unit, onOpenPhones: () -> kotlin.Unit, onOpenSettings: () -> kotlin.Unit, onToggleTrip: () -> kotlin.Unit, updateAvailable: Boolean = false, onOpenFaults: () -> kotlin.Unit = {}) {
     val e = s.engine
     val simLabel = when {
-        s.engineLink == LinkState.SIM && s.batteryLink == LinkState.SIM -> "SIM"
-        s.engineLink == LinkState.SIM -> "ENGINE SIM"
-        s.batteryLink == LinkState.SIM -> "BATTERY SIM"
+        s.engineLink == LinkState.SIM && s.batteryLink == LinkState.SIM -> "Sim"
+        s.engineLink == LinkState.SIM -> "Engine sim"
+        s.batteryLink == LinkState.SIM -> "Battery sim"
         else -> null
     }
     Row(Modifier.fillMaxWidth().height(scaledDp(72f)), verticalAlignment = Alignment.CenterVertically) {
-        Image(
-            painterResource(R.drawable.logo), "Toyota Land Cruiser",
-            Modifier.height(scaledDp(40f)).pointerInput(Unit) { detectTapGestures(onLongPress = { onOpenLog() }, onTap = { onOpenSettings() }) },
-        )
-        Spacer(Modifier.width(scaledDp(30f)))
-        Inline("SPEED", U.cfg.dist(e?.speedKmh), U.cfg.speedUnit)
-        Spacer(Modifier.width(scaledDp(26f)))
-        Inline("RPM", e?.rpm?.toString() ?: NA, "")
-        Spacer(Modifier.width(scaledDp(26f)))
-        Inline("GEAR", e?.gear?.toString() ?: if ((e?.speedKmh ?: 99) < 3) "N" else NA, "")
-        // Status dots on top, SET and REC underneath (less clutter, still big touch targets).
-        Column(Modifier.weight(1f), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.Center) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (simLabel != null) { Pill(simLabel, C.Warn); Spacer(Modifier.width(scaledDp(12f))) }
-                if (s.engineLink == LinkState.ENGINE_OFF) { Pill("ENGINE OFF", C.Dim); Spacer(Modifier.width(scaledDp(12f))) }
-                Dot(phone.batteryPct?.let { "BT $it%" } ?: "BT", if (bt.state != BtState.ON) C.Track else if ((phone.batteryPct ?: 100) <= 20) C.Warn else C.Ok, Modifier.clickable { onOpenPhones() })
-                Spacer(Modifier.width(scaledDp(12f)))
-                Dot("OBD", linkColor(s.engineLink), Modifier.clickable { onOpenLog() })
-                Spacer(Modifier.width(scaledDp(12f)))
-                Dot("VICTRON", linkColor(s.batteryLink), Modifier.clickable { onOpenLog() })
-                Spacer(Modifier.width(scaledDp(12f)))
-                Dot("WIFI", phaseColor(wifi.phase), Modifier.clickable { onOpenWifi() })
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val recText = if (trip.on) "● REC ${trip.elapsedMs / 60_000}:${"%02d".format(trip.elapsedMs / 1000 % 60)} · ${trip.rows}" else "REC"
-                if (e?.milOn == true) {
-                    Box(Modifier.clickable { onOpenFaults() }.padding(horizontal = scaledDp(6f), vertical = scaledDp(3f))) {
-                        Pill("CHECK ENGINE" + (e.dtcCount?.takeIf { it > 0 }?.let { " $it" } ?: ""), C.Danger)
+        Box(
+            Modifier.fillMaxHeight().pointerInput(Unit) { detectTapGestures(onLongPress = { onOpenLog() }, onTap = { onOpenSettings() }) },
+            contentAlignment = Alignment.Center,
+        ) { Image(painterResource(R.drawable.logo), "Toyota Land Cruiser", Modifier.width(scaledDp(if (trip.on) 200f else 228f))) }
+        Box(Modifier.width(scaledDp(168f)).padding(horizontal = scaledDp(12f)), contentAlignment = Alignment.Center) {
+            Reading(U.cfg.dist(e?.speedKmh), U.cfg.speedUnit, 55f)
+        }
+        Box(Modifier.size(scaledDp(48f), scaledDp(56f)).key(on = e != null, shape = RoundedCornerShape(scaledDp(15f))), contentAlignment = Alignment.Center) {
+            Num(e?.gear?.toString() ?: if ((e?.speedKmh ?: 99) < 3) "N" else "–", 33f, if (e != null) C.OnRed else C.Dim, Modifier.fit(), androidx.compose.ui.text.font.FontWeight.Medium)
+        }
+        Column(Modifier.weight(1f).clickable(enabled = e?.milOn == true) { onOpenFaults() }.padding(horizontal = scaledDp(16f)), verticalArrangement = Arrangement.spacedBy(scaledDp(3f))) {
+            RevRibbon(e?.rpm, Modifier.fillMaxWidth().height(scaledDp(38f)))
+            Row(Modifier.fillMaxWidth().height(scaledDp(25f)), verticalAlignment = Alignment.CenterVertically) {
+                Reading(e?.rpm?.toString() ?: NA, "rpm", 18f)
+                // What needs attention sits next to the revs; it shrinks rather than pushing anything out.
+                Box(Modifier.weight(1f).padding(start = scaledDp(8f)), contentAlignment = Alignment.CenterEnd) {
+                    Row(Modifier.fit(), horizontalArrangement = Arrangement.spacedBy(scaledDp(6f))) {
+                        if (simLabel != null) Pill(simLabel, C.Warn)
+                        if (s.engineLink == LinkState.ENGINE_OFF) Pill("Engine off", C.Dim)
+                        if (e?.milOn == true) Pill("Check engine" + (e.dtcCount?.takeIf { it > 0 }?.let { " $it" } ?: ""), C.Danger)
                     }
-                    Spacer(Modifier.width(scaledDp(4f)))
-                }
-                Box(Modifier.clickable { onOpenSettings() }.padding(horizontal = scaledDp(6f), vertical = scaledDp(3f))) { Pill(if (updateAvailable) "UPDATE" else "SET", if (updateAvailable) C.Warn else C.Dim) }
-                Spacer(Modifier.width(scaledDp(4f)))
-                // Generous touch target: this is tapped on the move.
-                Box(Modifier.clickable { onToggleTrip() }.padding(horizontal = scaledDp(6f), vertical = scaledDp(3f))) {
-                    Pill(recText, if (trip.on) C.Danger else C.Dim)
                 }
             }
+        }
+        Column {
+            StatusIcon(Icon.BT, phone.batteryPct?.let { "$it%" } ?: "Phone", if (bt.state != BtState.ON) C.Border else if ((phone.batteryPct ?: 100) <= 20) C.Warn else C.Ok, onOpenPhones)
+            StatusIcon(Icon.WIFI, "Wi-Fi", phaseColor(wifi.phase), onOpenWifi)
+        }
+        Column {
+            StatusIcon(Icon.OBD, "OBD", linkColor(s.engineLink), onOpenLog)
+            StatusIcon(Icon.SHUNT, "Shunt", linkColor(s.batteryLink), onOpenLog)
+        }
+        Spacer(Modifier.width(scaledDp(6f)))
+        // Big enough to hit on the move.
+        if (trip.on) Row(
+            Modifier.height(scaledDp(48f)).key(on = true).clickable { onToggleTrip() }.padding(horizontal = scaledDp(12f)),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(scaledDp(8f)),
+        ) {
+            Box(Modifier.size(scaledDp(13f)).clip(RoundedCornerShape(scaledDp(3f))).background(C.OnRed))
+            Column {
+                Num("${trip.elapsedMs / 60_000}:${"%02d".format(trip.elapsedMs / 1000 % 60)}", 14f, C.OnRed)
+                Label("${trip.rows}", size = 10f, color = C.OnRed)
+            }
+        } else RoundKey("Record trip", onToggleTrip) { Box(Modifier.size(scaledDp(17f)).clip(RoundedCornerShape(50)).background(C.Red)) }
+        Spacer(Modifier.width(scaledDp(9f)))
+        Box {
+            RoundKey("Settings", onOpenSettings) { LineIcon(Icon.GEAR, if (updateAvailable) C.Warn else C.Text, 23f) }
+            if (updateAvailable) Box(Modifier.align(Alignment.BottomCenter).clip(RoundedCornerShape(50)).background(C.Warn).padding(horizontal = scaledDp(5f))) { Label("Update", size = 8.5f, color = if (C.day) Color.White else Color.Black) }
+        }
+    }
+}
+
+@Composable
+private fun RoundKey(name: String, onClick: () -> kotlin.Unit, content: @Composable () -> kotlin.Unit) {
+    Box(Modifier.size(scaledDp(48f)).key().then(if (C.day) Modifier.background(C.CardFill) else Modifier).semantics { contentDescription = name }.clickable { onClick() }, contentAlignment = Alignment.Center) { content() }
+}
+
+/** Connection state: the colour of the icon says how it is, a tap opens its screen. */
+@Composable
+private fun StatusIcon(icon: Icon, text: String, color: Color, onClick: () -> kotlin.Unit) {
+    Row(
+        Modifier.width(scaledDp(68f)).height(scaledDp(34f)).clip(RoundedCornerShape(scaledDp(10f))).clickable { onClick() }.padding(horizontal = scaledDp(3f)),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(scaledDp(5f)),
+    ) { LineIcon(icon, color, 18f); Label(text, Modifier.fit(), size = 11.7f) }
+}
+
+private const val RPM_FULL = 4600f
+private const val REV_BARS = 30
+private const val REV_RED = 26
+
+/** Engine speed as rising bars; the last four are the red zone. */
+@Composable
+private fun RevRibbon(rpm: Int?, modifier: Modifier) {
+    val f by androidx.compose.animation.core.animateFloatAsState(((rpm ?: 0) / RPM_FULL).coerceIn(0f, 1f), androidx.compose.animation.core.tween(200), label = "rpm")
+    androidx.compose.foundation.Canvas(modifier) {
+        val step = size.width / (REV_BARS - 0.34f); val w = step * 0.66f
+        val lit = (f * REV_BARS).let { Math.round(it) }
+        for (k in 0 until REV_BARS) {
+            val h = size.height * (0.25f + 0.75f * Math.pow(k / (REV_BARS - 1.0), 1.5).toFloat())
+            val c = when {
+                k < lit -> C.Red.copy(alpha = 0.35f + 0.65f * (k + 1) / lit)
+                k >= REV_RED -> C.Red.copy(alpha = 0.4f)
+                else -> C.Track
+            }
+            drawRoundRect(c, androidx.compose.ui.geometry.Offset(k * step, size.height - h), androidx.compose.ui.geometry.Size(w, h), androidx.compose.ui.geometry.CornerRadius(w * 0.4f))
         }
     }
 }
@@ -288,111 +344,146 @@ private fun linkColor(l: LinkState) = when (l) {
     LinkState.OFF -> C.Track
 }
 
-@Composable
-private fun Inline(label: String, value: String, unit: String, color: Color = C.Text) {
-    Column {
-        Label(label, size = 13f)
-        Row(verticalAlignment = Alignment.Bottom) {
-            Num(value, 34f, color)
-            if (unit.isNotEmpty()) Unit(" $unit", 14f, Modifier.padding(bottom = scaledDp(5f)))
-        }
-    }
-}
-
 enum class Banner { BLUETOOTH, PERMISSION, LOCATION, BT_SETTINGS }
 
 @Composable
 private fun StatusBanner(s: DashboardState, bt: BtStatus, onTap: (Banner) -> kotlin.Unit) {
     val (msg, kind) = when {
-        bt.state == BtState.UNSUPPORTED -> "NO BLUETOOTH ADAPTER FOUND" to Banner.BLUETOOTH
-        bt.state == BtState.NO_PERMISSION -> "BLUETOOTH PERMISSION NEEDED · TAP TO ALLOW" to Banner.PERMISSION
-        bt.state == BtState.OFF -> "BLUETOOTH IS OFF · RETRYING (${bt.attempts}) · TAP TO ENABLE" to Banner.BLUETOOTH
-        bt.state == BtState.TURNING_ON -> "BLUETOOTH STARTING…" to Banner.BLUETOOTH
-        s.engineLink == LinkState.NOT_PAIRED -> "OBD DONGLE NOT PAIRED · PAIR \"OBDII\" IN BLUETOOTH SETTINGS · TAP" to Banner.BT_SETTINGS
-        s.batteryLink == LinkState.NO_PERMISSION -> "ALLOW LOCATION PERMISSION (NEEDED FOR BLUETOOTH SCAN) · TAP" to Banner.PERMISSION
-        s.batteryLink == LinkState.LOCATION_OFF -> "LOCATION IS OFF (NEEDED TO SCAN FOR THE SHUNT) · TAP TO TURN ON" to Banner.LOCATION
-        s.batteryLink == LinkState.WRONG_KEY -> "SHUNT KEY MISMATCH · RE-COPY THE KEY FROM VICTRONCONNECT" to Banner.BLUETOOTH
-        s.batteryLink == LinkState.NO_SIGNAL -> "NO SIGNAL FROM SHUNT · CHECK INSTANT READOUT IS ON" to Banner.BLUETOOTH
+        bt.state == BtState.UNSUPPORTED -> "No Bluetooth adapter found" to Banner.BLUETOOTH
+        bt.state == BtState.NO_PERMISSION -> "Bluetooth permission needed · tap to allow" to Banner.PERMISSION
+        bt.state == BtState.OFF -> "Bluetooth is off · retrying (${bt.attempts}) · tap to enable" to Banner.BLUETOOTH
+        bt.state == BtState.TURNING_ON -> "Bluetooth starting…" to Banner.BLUETOOTH
+        s.engineLink == LinkState.NOT_PAIRED -> "OBD dongle not paired · pair \"OBDII\" in Bluetooth settings · tap" to Banner.BT_SETTINGS
+        s.batteryLink == LinkState.NO_PERMISSION -> "Allow location permission (needed for Bluetooth scan) · tap" to Banner.PERMISSION
+        s.batteryLink == LinkState.LOCATION_OFF -> "Location is off (needed to scan for the shunt) · tap to turn on" to Banner.LOCATION
+        s.batteryLink == LinkState.WRONG_KEY -> "Shunt key mismatch · re-copy the key from VictronConnect" to Banner.BLUETOOTH
+        s.batteryLink == LinkState.NO_SIGNAL -> "No signal from shunt · check instant readout is on" to Banner.BLUETOOTH
         else -> return
     }
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(scaledDp(8f))).background(C.Danger.copy(alpha = 0.85f))
+        Modifier.fillMaxWidth().key(on = true, shape = RoundedCornerShape(scaledDp(12f)))
             .clickable { onTap(kind) }.padding(vertical = scaledDp(5f)),
         horizontalArrangement = Arrangement.Center,
-    ) { Label(msg, size = 14f, color = C.Text) }
+    ) { Label(msg, size = 14f, color = C.OnRed) }
 }
 
 @Composable
-private fun FuelMini(label: String, value: String, unit: String) {
-    Column {
-        Label(label, size = 10f)
-        Row(verticalAlignment = Alignment.Bottom) {
-            Num(value, 20f)
-            Unit(" $unit", 10f, Modifier.padding(bottom = scaledDp(2f)))
+private fun FuelMini(label: String, value: String, unit: String, modifier: Modifier) {
+    Column(modifier.fit()) {
+        Label(label, size = 11.5f)
+        Num(value, 19.3f)
+        Unit(unit, 10.9f)
+    }
+}
+
+/** Fuel level as slanted segments that brighten towards the current level. */
+@Composable
+private fun FuelBar(frac: Float, color: Color, modifier: Modifier) {
+    val f by androidx.compose.animation.core.animateFloatAsState(frac.coerceIn(0f, 1f), androidx.compose.animation.core.tween(300), label = "fuel")
+    androidx.compose.foundation.Canvas(modifier) {
+        val n = 20; val slant = size.height * 0.25f; val step = (size.width - slant) / n; val w = step * 0.74f
+        val lit = Math.round(f * n)
+        for (k in 0 until n) {
+            val x = k * step
+            val p = androidx.compose.ui.graphics.Path().apply { moveTo(x + slant, 0f); lineTo(x + slant + w, 0f); lineTo(x + w, size.height); lineTo(x, size.height); close() }
+            drawPath(p, if (k < lit) color.copy(alpha = 0.45f + 0.55f * (k + 1) / lit) else C.Track)
         }
     }
 }
 
-/** Fuel range and the 2nd (house) battery side by side in one row — each on its own, they had more detail than fits on this screen. */
+/** Fuel range and the 2nd (house) battery side by side. Separate cards, so an alert colours only the reading it belongs to. */
 @Composable
-private fun FuelBatteryCard(e: EngineState?, b: BatteryState?, h: History, modifier: Modifier, onTrips: () -> kotlin.Unit, onEcon: () -> kotlin.Unit, onClick: () -> kotlin.Unit) {
+private fun FuelBatteryCard(e: EngineState?, b: BatteryState?, h: History, modifier: Modifier, graph: Boolean, onGraph: () -> kotlin.Unit, onTrips: () -> kotlin.Unit, onEcon: () -> kotlin.Unit, onClick: () -> kotlin.Unit) {
     val pct = e?.fuelLevelPct
     val fuelLevel = when { pct == null -> Level.Normal; pct < 10 -> Level.Alert; pct < 20 -> Level.Warn; else -> Level.Normal }
     val fuelAlert = fuelLevel == Level.Alert
     val soc = b?.socPct
     val battAlert = soc != null && soc < 20f
     val a = b?.currentA
-    // Separate cards, so an alert colours only the reading it belongs to.
+    val dim = if (fuelAlert) C.Text else C.Dim
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(scaledDp(10f))) {
-        Card(Modifier.weight(1f).fillMaxHeight().clickable { onClick() }, alert = fuelAlert) {
-            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(scaledDp(5f))) {
-                Row(Modifier.fillMaxWidth()) {
-                    Label("FUEL · RANGE", Modifier.weight(1f), color = if (fuelAlert) C.Text else C.Dim)
-                    Button("TRIPS") { onTrips() }
+        Card(Modifier.weight(1f).fillMaxHeight().clickable { onClick() }, alert = fuelAlert, padding = 14f) {
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(scaledDp(6f))) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Label(if (graph) "Fuel use, 2 min" else "Range", Modifier.weight(1f), size = 12.6f, color = dim)
+                    Chip("Trips", height = 34f) { onTrips() }
                 }
-                Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Num(U.cfg.dist(e?.rangeKm), 40f, levelColor(fuelLevel))
-                        Unit(" ${U.cfg.distUnit}", 15f, Modifier.padding(bottom = scaledDp(7f)))
+                // Tap the range or the bar for the fuel use graph; the rest of the card opens the fuel screen.
+                Column(Modifier.weight(1f).fillMaxWidth().clickable { onGraph() }, verticalArrangement = Arrangement.SpaceEvenly) {
+                    if (graph) {
+                        Reading(U.cfg.dist(e?.rangeKm), U.cfg.distUnit, 22f, levelColor(fuelLevel))
+                        Sparkline(h.l100, 0f, 30f, if (fuelAlert) C.Text else C.Red, Modifier.weight(1f).fillMaxWidth())
+                    } else {
+                        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.CenterStart) { Reading(U.cfg.dist(e?.rangeKm), U.cfg.distUnit, 48f, levelColor(fuelLevel)) }
+                        FuelBar((pct ?: 0) / 100f, if (fuelAlert) C.Text else if (fuelLevel == Level.Warn) C.Warn else C.Red, Modifier.fillMaxWidth().height(scaledDp(11f)))
                     }
-                    Sparkline(h.l100, 0f, 30f, if (fuelAlert) C.Text else C.Red, Modifier.weight(1f).fillMaxHeight().padding(start = scaledDp(10f)))
+                    Row(Modifier.fillMaxWidth().padding(top = scaledDp(4f))) {
+                        Label(e?.fuelLitres?.let { "${it.toInt()} L" } ?: NA, Modifier.weight(1f), size = 12.6f, color = C.Text)
+                        Label(pct?.let { "$it%" } ?: "", size = 12.6f, color = dim)
+                    }
                 }
-                Label(e?.fuelLitres?.let { "${it.toInt()} L · ${pct}%" } ?: NA, size = 11f, color = if (fuelAlert) C.Text else C.Dim)
                 // Tap to switch L/100km and km/L (same setting as Settings > Units); a flow has no per-distance form.
-                Row(Modifier.fillMaxWidth().clickable { onEcon() }, horizontalArrangement = Arrangement.SpaceBetween) {
-                    FuelMini("NOW", U.cfg.econ(e?.instL100), U.cfg.econUnit)
-                    FuelMini("AVERAGE", U.cfg.econ(e?.avgL100), U.cfg.econUnit)
-                    FuelMini("FLOW", e?.fuelRateLph?.let { f1(it) } ?: NA, "L/h")
+                val econ = U.cfg.econUnit.replace("L/100", "L/100 km")
+                Row(Modifier.fillMaxWidth().clickable { onEcon() }, horizontalArrangement = Arrangement.spacedBy(scaledDp(6f))) {
+                    FuelMini("Now", U.cfg.econ(e?.instL100), econ, Modifier.weight(1f))
+                    FuelMini("Average", U.cfg.econ(e?.avgL100), econ, Modifier.weight(1f))
+                    FuelMini("Flow", e?.fuelRateLph?.let { f1(it) } ?: NA, "L/h", Modifier.weight(1f))
                 }
             }
         }
-        Card(Modifier.weight(1f).fillMaxHeight(), alert = battAlert) {
-            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(scaledDp(5f))) {
-                Label(if (b != null && soc == null) "2ND BATTERY · NOT SYNCED" else "2ND BATTERY", color = if (battAlert) C.Text else C.Dim)
-                Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        if (b != null && soc == null) {
-                            // Shunt reports SoC "n/a" until it has synchronised: show the voltage instead.
-                            Num(f1(b.voltage), 36f)
-                            Unit(" V", 15f, Modifier.padding(bottom = scaledDp(6f)))
-                        } else {
-                            Num(soc?.let { String.format(Locale.US, "%.0f", it) } ?: NA, 36f)
-                            Unit(" %", 14f, Modifier.padding(bottom = scaledDp(6f)))
+        Card(Modifier.weight(1f).fillMaxHeight(), alert = battAlert, padding = 14f) {
+            Column(Modifier.fillMaxSize()) {
+                Label("2nd battery", size = 12.6f, color = if (battAlert) C.Text else C.Dim)
+                val charging = a != null && a > 0.05f
+                val tone = when { battAlert -> C.Text; soc != null && soc < 50f -> C.Warn; else -> C.Ok }
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(vertical = scaledDp(3f)), contentAlignment = Alignment.Center) {
+                    val d = minOf(maxWidth, maxHeight)
+                    Box(Modifier.size(d), contentAlignment = Alignment.Center) {
+                        Dial(soc?.div(100f), tone, Modifier.fillMaxSize(), stroke = 11f, centred = true, alert = battAlert)
+                        Box(Modifier.width(d * 0.64f).height(d * 0.4f), contentAlignment = Alignment.Center) {
+                            // The shunt reports no percentage until it has synchronised: show the voltage instead.
+                            if (b != null && soc == null) Reading(f1(b.voltage), "V", 45f) else Reading(soc?.let { String.format(Locale.US, "%.0f", it) } ?: NA, "%", 45f)
+                        }
+                        val left = b?.timeToGoMin?.let { "${it / 60}h${"%02d".format(it % 60)} left" }
+                        val line = when { b == null -> ""; soc == null -> "Not synced"; charging -> "Charging"; left != null -> left; a != null && a < -0.05f -> "In use"; else -> "Resting" }
+                        Box(Modifier.align(Alignment.BottomCenter).padding(bottom = d * 0.16f).width(d * 0.56f).height(d * 0.15f), contentAlignment = Alignment.Center) {
+                            Label(line, Modifier.fit(), size = 12.6f, color = if (battAlert) C.Text else if (line == "Charging") C.Ok else C.Dim)
                         }
                     }
-                    Spacer(Modifier.width(scaledDp(10f)))
-                    Num(a?.let { (if (it >= 0) "+" else "−") + f1(kotlin.math.abs(it)) } ?: NA, 26f, if (a != null && a >= 0 && !battAlert) C.Ok else C.Text)
-                    Unit(" A", 13f, Modifier.padding(bottom = scaledDp(4f)))
                 }
-                Label("${b?.voltage?.let { f1(it) } ?: NA} V · ${b?.timeToGoMin?.let { "${it / 60}h${"%02d".format(it % 60)} left" } ?: "—"}", size = 11f)
-                SegBar((soc ?: 0f) / 100f, if (soc != null && soc < 50f && !battAlert) C.Warn else if (battAlert) C.Text else C.Red, Modifier.fillMaxWidth().height(scaledDp(8f)), segments = 25)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Reading(a?.let { (if (it >= 0) "+" else "−") + f1(kotlin.math.abs(it)) } ?: NA, "A", 21f, if (a != null && a >= 0 && !battAlert) C.Ok else C.Text)
+                    Reading(b?.voltage?.let { f1(it) } ?: NA, "V", 21f)
+                }
             }
         }
     }
 }
 
+/** A dial with its number; a tap swaps the dial for the last two minutes. */
 @Composable
-private fun EngineColumn(e: EngineState?, h: History, modifier: Modifier, media: @Composable (Modifier) -> kotlin.Unit = {}) {
+private fun GaugeCard(
+    label: String, value: String, unit: String, frac: Float?, color: Color, zone: Float, level: Level, graph: Boolean, samples: List<Float>, min: Float, max: Float, modifier: Modifier, onTap: () -> kotlin.Unit,
+) {
+    val alert = level == Level.Alert
+    val labelColor = if (alert) C.Text else C.Dim
+    Card(modifier.clickable { onTap() }, alert = alert, padding = 14f) {
+        if (graph) Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(scaledDp(4f))) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Label(label, Modifier.weight(1f), size = 12.6f, color = labelColor)
+                Reading(value, unit, 21f, levelColor(level))
+            }
+            Sparkline(samples, min, max, if (alert) C.Text else C.Red, Modifier.weight(1f).fillMaxWidth())
+        } else Box(Modifier.fillMaxSize()) {
+            Dial(frac, if (level == Level.Warn) C.Warn else color, Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(scaledDp(108f)), zone = zone, ticks = true, knob = true, alert = alert)
+            Box(Modifier.align(Alignment.TopStart).width(scaledDp(88f))) { Label(label, Modifier.fit(), size = 12.6f, color = labelColor) }
+            Box(Modifier.align(Alignment.BottomStart).width(scaledDp(97f))) { Reading(value, unit, 32f, levelColor(level)) }
+        }
+    }
+}
+
+@Composable
+private fun EngineColumn(e: EngineState?, h: History, modifier: Modifier, graphs: Set<Graph>, onGraph: (Graph) -> kotlin.Unit, media: @Composable (Modifier) -> kotlin.Unit = {}) {
     val gap = scaledDp(10f)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(gap)) {
         media(Modifier.weight(1.6f).fillMaxWidth())
@@ -400,38 +491,23 @@ private fun EngineColumn(e: EngineState?, h: History, modifier: Modifier, media:
         val gb = e?.coolantC
         val level = when { gb == null -> Level.Normal; gb >= 108 -> Level.Alert; gb >= 102 -> Level.Warn; else -> Level.Normal }
         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-            Card(Modifier.weight(1f).fillMaxHeight()) {
-                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(scaledDp(5f))) {
-                    Label("TURBO BOOST")
-                    Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Row(verticalAlignment = Alignment.Bottom) {
-                            Num(U.cfg.boost(e?.boostKpa), 40f)
-                            Unit(" ${U.cfg.pressUnit}", 15f, Modifier.padding(bottom = scaledDp(7f)))
-                        }
-                        Sparkline(h.boost, 0f, 150f, C.Red, Modifier.weight(1f).fillMaxHeight().padding(start = scaledDp(10f)))
-                    }
-                    SegBar((e?.boostKpa ?: 0) / 150f, C.Red, Modifier.fillMaxWidth().height(scaledDp(8f)), segments = 30, warnFrom = 0.8f)
-                }
-            }
-            Card(Modifier.weight(1f).fillMaxHeight(), alert = level == Level.Alert) {
-                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(scaledDp(5f))) {
-                    Label("COOLANT", color = if (level == Level.Alert) C.Text else C.Dim)
-                    Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Row(verticalAlignment = Alignment.Bottom) {
-                            Num(U.cfg.temp(gb), 40f, levelColor(level))
-                            Unit(" ${U.cfg.tempUnit}", 15f, Modifier.padding(bottom = scaledDp(7f)))
-                        }
-                        Sparkline(h.coolant, 50f, 120f, if (level == Level.Alert) C.Text else C.Red, Modifier.weight(1f).fillMaxHeight().padding(start = scaledDp(10f)))
-                    }
-                }
-            }
+            GaugeCard("Turbo boost", U.cfg.boost(e?.boostKpa), U.cfg.pressUnit, e?.boostKpa?.div(150f), C.Red, 0.8f, Level.Normal, Graph.BOOST in graphs, h.boost, 0f, 150f, Modifier.weight(1f).fillMaxHeight()) { onGraph(Graph.BOOST) }
+            GaugeCard("Coolant", U.cfg.temp(gb), U.cfg.tempUnit, gb?.let { (it - 50) / 70f }, C.Text, 0.83f, level, Graph.COOLANT in graphs, h.coolant, 50f, 120f, Modifier.weight(1f).fillMaxHeight()) { onGraph(Graph.COOLANT) }
         }
-        // four compact readings in one row
-        Row(Modifier.weight(0.8f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-            StatTile("RAIL", U.cfg.rail(e?.fuelRailMpa), U.cfg.railUnit, Modifier.weight(1f).fillMaxHeight(), size = 24f)
-            StatTile("ECU", e?.ecuVolts?.let { f1(it) } ?: NA, "V", Modifier.weight(1f).fillMaxHeight(), size = 30f)
-            StatTile("LOAD", e?.loadPct?.toString() ?: NA, "%", Modifier.weight(1f).fillMaxHeight(), size = 30f)
-            StatTile("INTAKE", U.cfg.temp(e?.intakeC), U.cfg.tempUnit, Modifier.weight(1f).fillMaxHeight(), size = 30f)
+        Card(Modifier.weight(0.8f).fillMaxWidth(), padding = 0f) {
+            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                val cells = listOf(
+                    Triple("Rail", U.cfg.rail(e?.fuelRailMpa), U.cfg.railUnit), Triple("ECU", e?.ecuVolts?.let { f1(it) } ?: NA, "V"),
+                    Triple("Load", e?.loadPct?.toString() ?: NA, "%"), Triple("Intake", U.cfg.temp(e?.intakeC), U.cfg.tempUnit),
+                )
+                cells.forEachIndexed { i, (label, value, unit) ->
+                    if (i > 0) Box(Modifier.width(scaledDp(1f)).fillMaxHeight(0.6f).background(C.Track))
+                    Column(Modifier.weight(1f).padding(start = scaledDp(14f), end = scaledDp(6f)), verticalArrangement = Arrangement.spacedBy(scaledDp(5f))) {
+                        Label(label, size = 12.6f)
+                        Reading(value, unit, 28f)
+                    }
+                }
+            }
         }
     }
 }
