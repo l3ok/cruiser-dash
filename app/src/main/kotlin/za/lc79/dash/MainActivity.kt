@@ -269,6 +269,7 @@ class MainActivity : ComponentActivity() {
         za.lc79.dash.ui.EqActions(
             onShown = eq::refresh, onPreset = eq::preset, onFlat = eq::flat, onGain = eq::gain, onFreq = eq::freq,
             onLoud = eq::loud, onSub = eq::sub, onFader = eq::fader, onBalance = eq::balance, onFactory = ::openEqualiser,
+            onTurn = eq::turn,
         )
     }
 

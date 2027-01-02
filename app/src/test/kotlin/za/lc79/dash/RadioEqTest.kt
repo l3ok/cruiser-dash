@@ -23,6 +23,7 @@ class RadioEqTest {
         override fun write(a: Int) = addOn
         override fun write(a: Int, b: Int) { sent += listOf(a, b) }
         override fun write(a: Int, b: Int, c: Int) { sent += listOf(a, b, c) }
+        override fun write(a: Int, b: Int, c: Int, d: ByteArray): Int? { sent += listOf(a, b, c, d.size); return 0 }
     }
     private val ts18 = "TS18.2.2_20230816.194047_WINDOW-THEME1"
     private var t = 0L
@@ -32,8 +33,9 @@ class RadioEqTest {
 
     @Test fun readsTheChipFromTheControllerVersion() {
         assertEquals(1, RadioEq.chip("a-b-c-xyz1-e")); assertEquals(12, RadioEq.chip("a-b-c-xyzC")); assertNull(RadioEq.chip("a-b")); assertNull(RadioEq.chip(null))
-        for (c in listOf(3, 6, 7, 8)) assertEquals(false, RadioEq.supported(c, ts18))
-        assertTrue(RadioEq.supported(1, ts18)); assertEquals(false, RadioEq.supported(1, "TS10.2.2")); assertEquals(false, RadioEq.supported(1, ""))
+        for (c in listOf(3, 6, 7)) assertNull(RadioEq.kind(c, ts18))
+        assertEquals(RadioEq.Kind.THREE, RadioEq.kind(1, ts18)); assertNull(RadioEq.kind(1, "TS10.2.2")); assertNull(RadioEq.kind(8, ""))
+        assertEquals("a real version text", 8, RadioEq.chip("Ts18.1.1-100-300-A41889-230316(GD330)")); assertEquals(RadioEq.Kind.AK7604, RadioEq.kind(8, ts18))
     }
 
     @Test fun readsTheSettings() {

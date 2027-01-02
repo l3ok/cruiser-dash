@@ -87,9 +87,10 @@ class AppGraph(private val app: DashApp) {
             connected = wifi.ui.value.phase == za.lc79.dash.wifi.WifiPhase.CONNECTED, visible = wifi.visibleSsids,
         )
     }
-    val eq = za.lc79.dash.audio.RadioEq()
+    val eq = za.lc79.dash.audio.RadioEq(store = kv("equaliser"), log = { logEq(it) })
     val volume = za.lc79.dash.audio.RadioVolume(app, { settings.config.value.autoVolume }, { obd.engine.value?.speedKmh }, { phone.ui.value.inCall })
     val nav = za.lc79.dash.nav.NavHolder()
+    private fun logEq(line: String) { nav.log.add(line) }
     val updater = za.lc79.dash.update.Updater(app, kv("update"), nav.log, BuildConfig.VERSION_CODE)
     val auth = za.lc79.dash.nav.DriveAuth(app, kv("drive"), nav.log)
     val planner = za.lc79.dash.nav.NavPlanner(

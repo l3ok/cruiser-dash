@@ -431,10 +431,14 @@ class ScreenshotTest {
     private fun EqScreen(eq: za.lc79.dash.audio.EqUi) = za.lc79.dash.ui.MediaScreen(za.lc79.dash.media.NowPlaying(), za.lc79.dash.media.MediaSrc.RADIO, za.lc79.dash.media.TuneInUi(), za.lc79.dash.media.StreamUi(),
         za.lc79.dash.media.SpotifyUi(), za.lc79.dash.media.RadioUi(), tuneActions, fm, forceNow = true, eq = eq) {}
 
-    private fun eqShot(name: String) {
+    private val eqWide = za.lc79.dash.audio.EqUi(za.lc79.dash.audio.EqUi.State.READY, 5, wide = za.lc79.dash.audio.Wide(za.lc79.dash.audio.Ak7604.PRESETS[4],
+        mapOf(za.lc79.dash.audio.Knob.BASS to 7, za.lc79.dash.audio.Knob.BASS_HZ to 6, za.lc79.dash.audio.Knob.DELAY_FL to 1, za.lc79.dash.audio.Knob.DELAY_FR to 5, za.lc79.dash.audio.Knob.DELAY_RR to 3)))
+
+    private fun eqShot(name: String, eq: za.lc79.dash.audio.EqUi = eqReady, page: String? = null) {
         val dir = System.getenv("SHOT_DIR") ?: return
-        rule.setContent { EqScreen(eqReady) }
+        rule.setContent { EqScreen(eq) }
         rule.onNode(hasText("Equaliser")).performClick(); rule.waitForIdle()
+        if (page != null) { rule.onNode(hasText(page)).performClick(); rule.waitForIdle() }
         val v = rule.activity.window.decorView
         v.measure(View.MeasureSpec.makeMeasureSpec(1024, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY)); v.layout(0, 0, 1024, 600)
         val bmp = Bitmap.createBitmap(1024, 600, Bitmap.Config.ARGB_8888); v.draw(Canvas(bmp))
@@ -449,6 +453,50 @@ class ScreenshotTest {
         val old = za.lc79.dash.ui.UiScale.text
         za.lc79.dash.ui.UiScale.text = 1.3f; za.lc79.dash.ui.C.day = true
         try { eqShot("equaliser-day-bigtext-1024x600") } finally { za.lc79.dash.ui.UiScale.text = old; za.lc79.dash.ui.C.day = false }
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun equaliserWide1024() = eqShot("equaliser-16-1024x600", eqWide)
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun equaliserWideBass1024() = eqShot("equaliser-16-bass-1024x600", eqWide, "Bass")
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun equaliserWideEffects1024() = eqShot("equaliser-16-effects-1024x600", eqWide, "Effects")
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun equaliserWideSpeakers1024() = eqShot("equaliser-16-speakers-1024x600", eqWide, "Speakers")
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun equaliserWideDelay1024() = eqShot("equaliser-16-delay-1024x600", eqWide, "Delay")
+
+    private fun dayLarge(run: () -> Unit) {
+        val old = za.lc79.dash.ui.UiScale.text
+        za.lc79.dash.ui.UiScale.text = 1.3f; za.lc79.dash.ui.C.day = true
+        try { run() } finally { za.lc79.dash.ui.UiScale.text = old; za.lc79.dash.ui.C.day = false }
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun equaliserWideDayLargeText1024() = dayLarge { eqShot("equaliser-16-day-bigtext-1024x600", eqWide) }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun equaliserWideSpeakersDayLargeText1024() = dayLarge { eqShot("equaliser-16-speakers-day-bigtext-1024x600", eqWide, "Speakers") }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun equaliserWideDelayDayLargeText1024() = dayLarge { eqShot("equaliser-16-delay-day-bigtext-1024x600", eqWide, "Delay") }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun equaliserWideBassDayLargeText1024() = dayLarge { eqShot("equaliser-16-bass-day-bigtext-1024x600", eqWide, "Bass") }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun equaliserWideEffectsDayLargeText1024() = dayLarge { eqShot("equaliser-16-effects-day-bigtext-1024x600", eqWide, "Effects") }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun equaliserWideSliderFollowsTheFinger() {
+        rule.setContent { EqScreen(eqWide.copy(wide = za.lc79.dash.audio.Wide())) }
+        rule.onNode(hasText("Equaliser")).performClick()
+        rule.onNode(androidx.compose.ui.test.hasTestTag("eq15")).performTouchInput { down(center); moveTo(bottomCenter); moveTo(topCenter); up() }
+        rule.runOnIdle { org.junit.Assert.assertTrue(15 to 0 in gains); org.junit.Assert.assertEquals(15 to 24, gains.last()) }
     }
 
     @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
