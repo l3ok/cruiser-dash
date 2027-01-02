@@ -17,6 +17,7 @@ On-device Android dashboard for a 2023 Land Cruiser 79 V8 (1VD-FTV, 5-speed manu
 - **Background service** that starts at boot, reconnects Bluetooth / OBD / Victron / Wi-Fi and records data for graphs and averages.
 - **Fault codes:** reads stored, pending and permanent codes with plain-language names, shows a check-engine warning on the dashboard, and clears codes (two taps, only when stopped).
 - **Rear camera** button, on TW/Topway radios: opens the radio's own reverse camera screen at any time, with a *Close* button on top (needs *Display over other apps*). Selecting reverse still works as before. Other radios show a settings button there; Settings always opens from the logo.
+- **Equaliser** on the media screen, on TW/Topway radios: presets, bass / mid / treble, loudness, subwoofer filter, balance and fader, set in the radio's own sound chip so they also cover the FM tuner. On chips it does not know it offers the radio's own equaliser screen.
 - Day / night theme, on-device gear and fuel calibration, Wi-Fi hotspot auto-connect.
 
 ## Requirements

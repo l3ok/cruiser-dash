@@ -87,6 +87,7 @@ class AppGraph(private val app: DashApp) {
             connected = wifi.ui.value.phase == za.lc79.dash.wifi.WifiPhase.CONNECTED, visible = wifi.visibleSsids,
         )
     }
+    val eq = za.lc79.dash.audio.RadioEq()
     val volume = za.lc79.dash.audio.RadioVolume(app, { settings.config.value.autoVolume }, { obd.engine.value?.speedKmh }, { phone.ui.value.inCall })
     val nav = za.lc79.dash.nav.NavHolder()
     val updater = za.lc79.dash.update.Updater(app, kv("update"), nav.log, BuildConfig.VERSION_CODE)

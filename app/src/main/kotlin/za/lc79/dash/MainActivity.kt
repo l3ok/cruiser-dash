@@ -63,6 +63,7 @@ class MainActivity : ComponentActivity() {
             val trip = vm.trip.collectAsStateWithLifecycle().value
             val wifi = vm.wifi.ui.collectAsStateWithLifecycle().value
             val wifiCfg = vm.wifi.store.config.collectAsStateWithLifecycle().value
+            val eqUi = vm.eq.ui.collectAsStateWithLifecycle().value
             val volumeUi = vm.volume.ui.collectAsStateWithLifecycle().value
             val phoneUi = vm.phone.ui.collectAsStateWithLifecycle().value
             val phoneCfg = vm.phone.store.config.collectAsStateWithLifecycle().value
@@ -100,6 +101,7 @@ class MainActivity : ComponentActivity() {
                 },
                 onNext = mc.hub::next, onPrev = mc.hub::prev, onSeek = mc.hub::seek, onQueueItem = mc.hub::playQueueItem,
                 onSwitch = mc::switchTo, onAllowAccess = ::openNavAccessSettings,
+                eq = if (hasEqualiser) eqActions else null,
                 onOpenRadio = { mc.openRadioApp() }, onProbe = mc::probe,
                 onTwShown = mc::radioShown, onTwSeek = mc.tw::seek, onTwStep = mc.tw::step, onTwBand = mc.tw::setBand, onTwTune = mc.tw::tune,
                 onTwPreset = mc.tw::preset, onTwScan = mc.tw::scan, onTwStopScan = mc.tw::stopScan, onTwAuto = mc.tw::autoStore, onTwOff = mc.tw::off, onTwResume = mc.tw::resume, onOpenUrl = ::openInBrowser, onReportOnly = mc::exportReportOnly,
@@ -152,7 +154,7 @@ class MainActivity : ComponentActivity() {
                 dtcActions = DtcActions(onRead = { vm.sendRaw("!DTC") }, onClear = { vm.sendRaw("!CLEARDTC") }, onScanModules = { vm.sendRaw("!MODULES") }, onStopScan = { vm.sendRaw("!STOP") }),
                 crash = crashUi, diag = DiagActions(onExport = vm::exportCrashes, onClear = vm::clearCrashes, onExportStartup = vm::exportStartup),
                 speedCal = speedCalUi,
-                mediaNow = mediaNow, mediaSelected = mediaSel, tuneUi = tuneUi, streamUi = streamUi, spotifyUi = spUi, radioUi = radioUi, mediaActions = mediaActions, twUi = twUi,
+                mediaNow = mediaNow, mediaSelected = mediaSel, tuneUi = tuneUi, streamUi = streamUi, spotifyUi = spUi, radioUi = radioUi, mediaActions = mediaActions, twUi = twUi, eqUi = eqUi,
                 onOpenDevOptions = ::openDeveloperOptions,
                 onCamera = if (hasCamera) ::openCamera else null,
                 volume = volumeUi, onVolume = vm.volume::step, onVolumeShown = vm.volume::refresh,
@@ -257,6 +259,22 @@ class MainActivity : ComponentActivity() {
     private fun openCamera() {
         val problem = RearCamera.open(this) ?: return
         vm.nav.log.add("! rear camera: $problem")
+        android.widget.Toast.makeText(this, problem, android.widget.Toast.LENGTH_LONG).show()
+    }
+
+    private val hasEqualiser by lazy { Equaliser.present(this) }
+
+    private val eqActions by lazy {
+        val eq = vm.eq
+        za.lc79.dash.ui.EqActions(
+            onShown = eq::refresh, onPreset = eq::preset, onFlat = eq::flat, onGain = eq::gain, onFreq = eq::freq,
+            onLoud = eq::loud, onSub = eq::sub, onFader = eq::fader, onBalance = eq::balance, onFactory = ::openEqualiser,
+        )
+    }
+
+    private fun openEqualiser() {
+        val problem = Equaliser.open(this) ?: return
+        vm.nav.log.add("! equaliser: $problem")
         android.widget.Toast.makeText(this, problem, android.widget.Toast.LENGTH_LONG).show()
     }
 

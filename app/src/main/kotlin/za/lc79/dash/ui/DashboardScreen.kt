@@ -113,6 +113,7 @@ fun DashboardScreen(
     radioUi: za.lc79.dash.media.RadioUi = za.lc79.dash.media.RadioUi(),
     mediaActions: MediaActions = MediaActions(),
     twUi: za.lc79.dash.media.TwUi = za.lc79.dash.media.TwUi(),
+    eqUi: za.lc79.dash.audio.EqUi = za.lc79.dash.audio.EqUi(),
     startScreen: Int = 0,
     onOpenDevOptions: () -> kotlin.Unit = {},
     phone: za.lc79.dash.phone.PhoneUi = za.lc79.dash.phone.PhoneUi(),
@@ -133,7 +134,7 @@ fun DashboardScreen(
     var screen by remember { mutableStateOf(startScreen) }          // 10 media, 0 dashboard, 1 OBD log, 2 fuel, 3 Wi-Fi, 4 settings, 5 gear calibration, 6 trips, 7 navigation (favourites + holiday), 8 navigation log, 9 fault codes, 11 phones, 12 export
     var mediaForceNow by remember { mutableStateOf(false) }
     if (screen == 10) {
-        MediaScreen(mediaNow, mediaSelected, tuneUi, streamUi, spotifyUi, radioUi, mediaActions, twUi, forceNow = mediaForceNow) { screen = 0 }
+        MediaScreen(mediaNow, mediaSelected, tuneUi, streamUi, spotifyUi, radioUi, mediaActions, twUi, forceNow = mediaForceNow, eq = eqUi) { screen = 0 }
         androidx.compose.runtime.LaunchedEffect(Unit) { mediaForceNow = false }
         return
     }

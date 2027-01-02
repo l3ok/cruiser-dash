@@ -385,7 +385,9 @@ class ScreenshotTest {
         found = listOf(8870 to "KFM 94.5", 9470 to "947", 9990 to "JACARANDA", 10230 to "5FM", 10460 to "", 10530 to "SAfm").map { za.lc79.dash.media.TwStation(it.first, it.second) })
 
     private var tuned = 0
-    private val tuneActions = za.lc79.dash.ui.MediaActions(onTwTune = { tuned = it })
+    private var eqOpened = 0
+    private val gains = mutableListOf<Pair<Int, Int>>()
+    private val tuneActions = za.lc79.dash.ui.MediaActions(onTwTune = { tuned = it }, eq = za.lc79.dash.ui.EqActions(onGain = { b, v -> gains += b to v }, onFactory = { eqOpened++ }))
 
     @androidx.compose.runtime.Composable
     private fun FmStrip() = DashboardScreen(normal(), BtStatus(BtState.ON), hist, navAccess = true, places = demoPlaces, mediaSelected = za.lc79.dash.media.MediaSrc.RADIO, twUi = fm, mediaActions = tuneActions)
@@ -421,6 +423,57 @@ class ScreenshotTest {
         org.junit.Assert.assertTrue(shown("FM1 · 94.7 MHz")); org.junit.Assert.assertTrue(shown("signal 7"))
         rule.onNode(hasText("JACARANDA")).performClick()
         rule.runOnIdle { org.junit.Assert.assertEquals(9990, tuned) }
+    }
+
+    private val eqReady = za.lc79.dash.audio.EqUi(za.lc79.dash.audio.EqUi.State.READY, 16, listOf(za.lc79.dash.audio.EqBand(11, 1, 2), za.lc79.dash.audio.EqBand(6, 1, 2), za.lc79.dash.audio.EqBand(9, 1, 1)), loud = 1, sub = 2, fader = 6)
+
+    @androidx.compose.runtime.Composable
+    private fun EqScreen(eq: za.lc79.dash.audio.EqUi) = za.lc79.dash.ui.MediaScreen(za.lc79.dash.media.NowPlaying(), za.lc79.dash.media.MediaSrc.RADIO, za.lc79.dash.media.TuneInUi(), za.lc79.dash.media.StreamUi(),
+        za.lc79.dash.media.SpotifyUi(), za.lc79.dash.media.RadioUi(), tuneActions, fm, forceNow = true, eq = eq) {}
+
+    private fun eqShot(name: String) {
+        val dir = System.getenv("SHOT_DIR") ?: return
+        rule.setContent { EqScreen(eqReady) }
+        rule.onNode(hasText("Equaliser")).performClick(); rule.waitForIdle()
+        val v = rule.activity.window.decorView
+        v.measure(View.MeasureSpec.makeMeasureSpec(1024, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY)); v.layout(0, 0, 1024, 600)
+        val bmp = Bitmap.createBitmap(1024, 600, Bitmap.Config.ARGB_8888); v.draw(Canvas(bmp))
+        File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun equaliser1024() = eqShot("equaliser-1024x600")
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun equaliserDayLargeText1024() {
+        val old = za.lc79.dash.ui.UiScale.text
+        za.lc79.dash.ui.UiScale.text = 1.3f; za.lc79.dash.ui.C.day = true
+        try { eqShot("equaliser-day-bigtext-1024x600") } finally { za.lc79.dash.ui.UiScale.text = old; za.lc79.dash.ui.C.day = false }
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun equaliserSliderFollowsTheFinger() {
+        rule.setContent { EqScreen(eqReady) }
+        rule.onNode(hasText("Equaliser")).performClick()
+        rule.onNode(androidx.compose.ui.test.hasTestTag("eq0")).performTouchInput { down(center); moveTo(topCenter); up() }
+        rule.runOnIdle {
+            org.junit.Assert.assertEquals("middle is flat", 0 to 7, gains.first()); org.junit.Assert.assertEquals("top is most", 0 to 14, gains.last())
+        }
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun equaliserOffersTheFactoryScreenForOtherChips() {
+        rule.setContent { EqScreen(za.lc79.dash.audio.EqUi(za.lc79.dash.audio.EqUi.State.OTHER)) }
+        rule.onNode(hasText("Equaliser")).performClick()
+        rule.onNode(hasText("Open the radio's equaliser")).performClick()
+        rule.runOnIdle { org.junit.Assert.assertEquals(1, eqOpened) }
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])
+    fun noEqualiserButtonWithoutOne() {
+        rule.setContent { za.lc79.dash.ui.MediaScreen(za.lc79.dash.media.NowPlaying(), za.lc79.dash.media.MediaSrc.RADIO, za.lc79.dash.media.TuneInUi(), za.lc79.dash.media.StreamUi(),
+            za.lc79.dash.media.SpotifyUi(), za.lc79.dash.media.RadioUi(), za.lc79.dash.ui.MediaActions(), fm, forceNow = true) {} }
+        org.junit.Assert.assertTrue(shown("Close")); org.junit.Assert.assertFalse(shown("Equaliser"))
     }
 
     @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi", sdk = [34])

@@ -28,6 +28,7 @@ class DashboardViewModel(private val app: Application) : AndroidViewModel(app) {
     val wifi get() = graph.wifi
     val phone get() = graph.phone
     val volume get() = graph.volume
+    val eq get() = graph.eq
     fun exportPhones(): String? {
         val name = "cruiser-phones-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".txt"
         return saveToDownloads(name, "text/plain", phone.exportText().toByteArray())

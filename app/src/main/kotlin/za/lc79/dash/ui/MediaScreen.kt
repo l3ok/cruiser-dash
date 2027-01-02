@@ -80,6 +80,8 @@ data class MediaActions(
     val onTwShown: (Boolean) -> kotlin.Unit = {}, val onTwSeek: (Boolean) -> kotlin.Unit = {}, val onTwStep: (Boolean) -> kotlin.Unit = {},
     val onTwBand: (Int) -> kotlin.Unit = {}, val onTwTune: (Int) -> kotlin.Unit = {}, val onTwPreset: (Int) -> kotlin.Unit = {},
     val onTwScan: () -> kotlin.Unit = {}, val onTwStopScan: () -> kotlin.Unit = {}, val onTwAuto: () -> kotlin.Unit = {}, val onTwOff: () -> kotlin.Unit = {}, val onTwResume: () -> kotlin.Unit = {},
+    /** Null when this radio has no equaliser of its own; the tab is then left out. */
+    val eq: EqActions? = null,
     val onOpenSpotifyApp: () -> kotlin.Unit = {}, val onOpenUrl: (String) -> kotlin.Unit = {},
 )
 
@@ -236,11 +238,11 @@ private fun TrackBar(now: NowPlaying) {
 }
 
 // ---------------------------------------------------------------------------------------------- full screen
-private enum class Tab(val label: String) { NOW("Now playing"), RADIO("Radio"), TUNEIN("TuneIn"), SPOTIFY("Spotify") }
+private enum class Tab(val label: String) { NOW("Now playing"), RADIO("Radio"), TUNEIN("TuneIn"), SPOTIFY("Spotify"), EQ("Equaliser") }
 
 @Composable
 fun MediaScreen(
-    now: NowPlaying, selected: MediaSrc, tune: TuneInUi, stream: StreamUi, sp: SpotifyUi, radio: RadioUi, a: MediaActions, tw: za.lc79.dash.media.TwUi = za.lc79.dash.media.TwUi(), forceNow: Boolean = false, onClose: () -> kotlin.Unit,
+    now: NowPlaying, selected: MediaSrc, tune: TuneInUi, stream: StreamUi, sp: SpotifyUi, radio: RadioUi, a: MediaActions, tw: za.lc79.dash.media.TwUi = za.lc79.dash.media.TwUi(), forceNow: Boolean = false, eq: za.lc79.dash.audio.EqUi = za.lc79.dash.audio.EqUi(), onClose: () -> kotlin.Unit,
 ) {
     var tab by remember { mutableStateOf(if (forceNow) Tab.NOW else when (if (now.active) now.src else selected) { MediaSrc.RADIO -> Tab.RADIO; MediaSrc.TUNEIN -> Tab.TUNEIN; MediaSrc.SPOTIFY -> Tab.SPOTIFY; else -> Tab.NOW }) }
     BoxWithConstraints(Modifier.fillMaxSize().screenBg()) {
@@ -248,7 +250,7 @@ fun MediaScreen(
         CompositionLocalProvider(LocalScale provides scale) {
             Column(Modifier.fillMaxSize().padding(scaledDp(12f)), verticalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(scaledDp(8f))) {
-                    for (t in Tab.values()) Choice(t.label, tab == t) { tab = t }
+                    for (t in Tab.values()) if (t != Tab.EQ || a.eq != null) Choice(t.label, tab == t) { tab = t }
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End) { Button("Close", onClose) }
                 }
                 if (tab != Tab.NOW) MiniNow(now, selected, tw, a)
@@ -258,6 +260,7 @@ fun MediaScreen(
                         Tab.RADIO -> RadioTab(now, radio, a, tw)
                         Tab.TUNEIN -> TuneInTab(tune, stream, a)
                         Tab.SPOTIFY -> SpotifyTab(sp, a)
+                        Tab.EQ -> a.eq?.let { EqTab(eq, it) }
                     }
                 }
             }
